@@ -8,11 +8,11 @@
 //   - セーブ・スコア・言語設定のファイルを端末内（localStorage）に保存する
 // を受け持つ。
 
-import * as r3d from './r3d.js?v=3d-1.89';   // ?v= は下の VERSION と揃える。付けないと、ブラウザが古い r3d.js を 10 分ほど使い続け、版番号だけ新しくなることがあった（2026-10-26）
+import * as r3d from './r3d.js?v=3d-1.90';   // ?v= は下の VERSION と揃える。付けないと、ブラウザが古い r3d.js を 10 分ほど使い続け、版番号だけ新しくなることがあった（2026-10-26）
 
 import * as snd from './sound.js?v=3d-1.80';   // 音（?v= は VERSION と揃える）
 
-const VERSION = '3d-1.89';   // 画面右上に出す版番号。iPhone に新しい版が届いたか確かめる用。公開のたびに上げる
+const VERSION = '3d-1.90';   // 画面右上に出す版番号。iPhone に新しい版が届いたか確かめる用。公開のたびに上げる
 const W = 80, H = 24, KEYQ = 64;
 
 // URL の末尾に #debug を付けて開くと、操作の出来事を画面の下に出す（実機で原因を調べる用）
@@ -21,6 +21,10 @@ const DEBUG = location.hash === '#debug';
 // このブラウザからはアクセス数・遊びの記録を送らない（版番号の横に off と出る）。#count か、もう一度 5 回タップで元に戻す。
 // web と web3d は同じ保存場所なので両方に効く。ホーム画面のアプリは Safari と保存場所が別なので、それぞれで一度ずつ
 const GC_SKIP = 'gcSkip';
+// itch.io に置いた版（tools/build_itch.py が index.html に window.ROGUE_ITCH を入れる。2026-12-08）。
+// itch.io の枠の中で動くので coi-serviceworker は無く、読み込み直しを待たない。記録は itch/ を頭に付けて GitHub Pages の分と分ける
+const ITCH = !!window.ROGUE_ITCH;
+const gcHost = () => ITCH || /\.github\.io$/.test(location.hostname);
 let GC_OFF = (() => { try {
   if (location.hash === '#nocount') localStorage.setItem(GC_SKIP, '1');
   else if (location.hash === '#count') localStorage.removeItem(GC_SKIP);
@@ -1126,7 +1130,7 @@ function start() {
   cover(t().loading); rain.start();
   // ふつうのブラウザでは coi-serviceworker が初回に一度読み込み直す（同じサイトのファイルを毎回取り直させるため）。その間は始めない。
   // Service Worker の無いアプリの中のブラウザ（X・スレッズなど）では、そのまま始める（2026-11-24 から SharedArrayBuffer なしで動く）
-  if (!window.crossOriginIsolated && !noServiceWorker() && !sessionStorage.getItem('coiTried')) {
+  if (!ITCH && !window.crossOriginIsolated && !noServiceWorker() && !sessionStorage.getItem('coiTried')) {
     sessionStorage.setItem('coiTried', '1');
     setTimeout(() => location.reload(), 6000);   // 読み込み直されなかったら、自分で一度だけ読み込み直す
     return;
@@ -1183,8 +1187,8 @@ function start() {
 const GC_DEEP = 'gcDeep3d';   // その回のゲームで着いた一番深い階（2D と 3D は同じ保存場所なので名前を分ける）
 function gcEvent(path, title) {
   try {
-    if (!/\.github\.io$/.test(location.hostname) || GC_OFF) return;
-    const q = new URLSearchParams({ p: path, t: title, e: 'true', s: screen.width, b: navigator.webdriver ? 153 : 0, rnd: Math.random().toString(36).slice(2) });
+    if (!gcHost() || GC_OFF) return;
+    const q = new URLSearchParams({ p: (ITCH ? 'itch/' : '') + path, t: title, e: 'true', s: screen.width, b: navigator.webdriver ? 153 : 0, rnd: Math.random().toString(36).slice(2) });
     const url = 'https://kensashitsu-rogue.goatcounter.com/count?' + q;
     if (!(navigator.sendBeacon && navigator.sendBeacon(url))) fetch(url, { mode: 'no-cors', keepalive: true }).catch(() => {});
   } catch (e) { console.warn(e); }
@@ -1223,15 +1227,16 @@ function gcScore(score, what) {
 // COEP の下では count.js を読めないので、送るだけの sendBeacon にする（答えは受け取らない）
 (function countVisit() {
   try {
-    if (!/\.github\.io$/.test(location.hostname) || GC_OFF) return;
+    if (!gcHost() || GC_OFF) return;
     // 読み込み直すと来た元（Reddit など）が自分のページに変わるので、直す前に覚えておく
     // アプリの中のブラウザは読み込み直しも起きないので、ここで数え、開けなかった印のイベントも送る
-    if (noServiceWorker()) { gcEvent('3d/inapp', 'in-app browser: ' + navigator.userAgent.slice(0, 200)); }
+    if (ITCH) { /* itch.io: 読み込み直しは無い。来た元は itch.io のページ */ }
+    else if (noServiceWorker()) { gcEvent('3d/inapp', 'in-app browser: ' + navigator.userAgent.slice(0, 200)); }
     else if (!window.crossOriginIsolated && !sessionStorage.getItem('coiTried')) { if (sessionStorage.getItem('gcRef') === null) sessionStorage.setItem('gcRef', document.referrer || ''); return; }
     let ref = sessionStorage.getItem('gcRef'); sessionStorage.removeItem('gcRef');
     if (ref === null) ref = document.referrer || '';
     if (ref.split('?')[0] === location.href.split('?')[0]) ref = '';   // 自分のページは来た元にしない
-    const q = new URLSearchParams({ p: location.pathname, t: document.title, r: ref,
+    const q = new URLSearchParams({ p: ITCH ? '/itch/web3d' : location.pathname, t: document.title + (ITCH ? ' (itch.io)' : ''), r: ref,
       // 項目は公式の count.js（gc.zgo.at/count.js）と同じにする。b（ロボットか）が無い・s が横幅だけでないと数えられなかった（2026-11-23）
       s: screen.width, b: navigator.webdriver ? 153 : 0, q: location.search, rnd: Math.random().toString(36).slice(2) });
     const url = 'https://kensashitsu-rogue.goatcounter.com/count?' + q;
