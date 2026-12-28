@@ -24,6 +24,10 @@ export const keyFor = rel => KEYS[(facing + rel + 8) % 8];   // rel: 0 = 前、2
 // 場面
 // ---------------------------------------------------------------------------
 let renderer, scene, camera, cv;
+// 立体の敵（試し・2026-12-28）: URL に ?mon3d=1 を付けたときだけ mon3d.js を読み込む。付けなければ M3 は null のままで、描き方は今までと同じ。
+// 26 種そろったら切り替える予定（1 階だけ立体だと、途中から板に戻って戸惑うため）
+let M3 = null;
+const MON3D = new URLSearchParams(location.search).get('mon3d') === '1';
 const MAX = W * (MAP_BOT - MAP_TOP + 1);
 let hwalls, vwalls, rocks, floors, dirts, doors, ceils;
 let meshes = {}, tcv, tctx;
@@ -101,6 +105,7 @@ export function init(canvas) {
   ({ hwalls, vwalls, rocks, floors, dirts, doors, ceils } = meshes);
   scene.add(glyphGroup);
   resize();
+  if (MON3D) import('./mon3d.js?v=3d-1.91').then(m => { M3 = m.create(THREE); resize(); }).catch(e => console.warn(e));
   // 触ったら炎の揺らぎを再び動かす（止まっていれば描き直して再開）
   const wake = () => { const idle = !flickTimer; activeAt = performance.now(); if (idle) draw(); };
   for (const ev of ['pointerdown', 'touchstart', 'keydown']) addEventListener(ev, wake, { capture: true, passive: true });
@@ -230,6 +235,7 @@ export function update(grid, pos) {
     if (trans.how) { if (trans.how === 'fall') fx.shakeT0 = now; trans.how = null; trans.fadeT0 = now; startFx(); }
     else if (teleported && lvBefore === rockLevel) { trans.warpT0 = now; startFx(); }
   }
+  if (M3 && (teleported || lvBefore !== rockLevel)) M3.clear();
   if (jumped || lvBefore !== rockLevel) faceOpen(grid);
   look(grid);
   if (moved) startMove();
@@ -735,8 +741,9 @@ function sizeTerm(w, h) {
   tcv.width = Math.round(w * dpr); tcv.height = Math.round(h * dpr);
   tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (rt) rt.dispose();
-  rt = new THREE.WebGLRenderTarget(tcols, trows, { depthBuffer: true });
-  tbuf = new Uint8Array(tcols * trows * 4);
+  rt = new THREE.WebGLRenderTarget(tcols, trows * (M3 ? 2 : 1), { depthBuffer: true });   // 立体の敵は、上半分に描いて一緒に読み出す
+  if (M3) rt.scissorTest = true;
+  tbuf = new Uint8Array(tcols * trows * (M3 ? 8 : 4));
 }
 
 // 輪郭の線分を升目に写す。線の見た目の傾き（升は縦が横の 2 倍）で置き方を変える:
@@ -1782,7 +1789,7 @@ function shadowMask(C, R, depthOf) {
   const v3 = new THREE.Vector3();
   for (const sp of glyphGroup.children) {
     const u = sp.userData, P = sp.position;
-    if (u.cell == null) continue;
+    if (u.cell == null || u.m3) continue;
     v3.copy(P).applyMatrix4(camera.matrixWorldInverse);
     const dist = -v3.z;
     if (dist < 0.3) continue;
@@ -1832,8 +1839,8 @@ function glyphShape(ch) {
   const cv = glyph.cv, cx = glyph.cx;
   if (cv.width < w || cv.height < h) { cv.width = Math.max(cv.width, w); cv.height = Math.max(cv.height, h); }
   cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, w, h);
-  cx.font = `400 ${fs}px "BIZ UDGothic", monospace`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillStyle = '#fff';
-  cx.fillText(ch, ox, oy);
+  cx.font = `${ch.length > 1 ? 700 : 400} ${fs}px "BIZ UDGothic", monospace`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillStyle = '#fff';
+  cx.fillText(ch[0], ox, oy);   // 'K!' のように ! を付けた字は太字（立体の敵）
   const d = cx.getImageData(0, 0, w, h).data, dx = [], dy = [], a = [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = d[(y * w + x) * 4 + 3]; if (v) { dx.push(x - ox); dy.push(y - oy); a.push(v); } }
   sh = { dx: Int16Array.from(dx), dy: Int16Array.from(dy), a: Uint8Array.from(a) };
@@ -1877,6 +1884,7 @@ function tint(hex, v) {
 // roomLight: 部屋を燭台の光で照らす、doorLight: 扉の口から光が漏れる、hand: 手元の明かりの当たり方、flicker: 炎の揺らぎ、ao: 隅の陰（2026-10-23）
 const tune = { ramp: ' ...::::', wallV: 1, floorV: 0.45, passV: 0.4, ceil: true, sconce: 'B', glow: 1.0, torch: 3, corrGap: 3,
   roomLight: 1, doorLight: 1, hand: 1, flicker: 0.15, ao: 1, monView: 1, objLight: 1, fadeDark: 1, shadow: 1, ceilDither: 1, beam: 3, warm: 0.35, masonry: 1, flag: 1, soot: 1, bob: 1, warmHue: 1, wall: 3, texr: 2.5, flame: 3, halo: 0.3 };   // halo: 燭台の周りの光の輪の揺らぎ（広さ ±halo・明るさ ±1.5halo）   // flame: 燭台の炎を部屋の光と同じ揺らぎで動かす（1 明るさ・2 先の伸び縮みと横揺れ・3 芯の膨らみ）   // wall・masonry・flag・soot・texr: 壁や床の模様は遠くまで出すとうるさく、無いと物足りないので、手前 texr マスだけに出す（2026-10-23）   // fadeDark: 暗がりでは床・天井の字も消える、shadow: 足元の陰と燭台の影、ceilDither: 天井の点を明るい所だけに、beam: 天井の梁の間隔（2026-10-23 に 3 案から選んだ）、warm: 燭台の光の色（1.0・0.6 の赤橙は赤すぎたので、warmHue の琥珀で 0.35）、masonry: 壁の石組みと岩のざらつき、flag: 床の敷石、soot: 燭台の上のすす、bob: 歩くときの頭の上下   // objLight: モンスター・アイテムにも光の陰影   // monView: モンスターを見る向きで描き分ける
+const lights3 = () => LIGHTS_U.value.filter(v => v.w).map(v => [v.x, v.y, v.z, v.w]);
 export function lights() { return LIGHTS_U.value.filter(v => v.w).map(v => [v.x, v.y, v.z, v.w]); }   // 確かめ用: 光源の場所
 export function setTune(o) { Object.assign(tune, o); TORCH_U.value = tune.torch; BEAM_U.value = tune.beam; WALL_U.value = tune.wall; TEXR_U.value = tune.texr; if (lastGrid) build(lastGrid); draw(); }
 function drawTerm() {
@@ -1885,10 +1893,14 @@ function drawTerm() {
   const gv = glyphGroup.visible;
   glyphGroup.visible = false;
   for (const sp of flying) sp.visible = false;
+  const m3 = !!M3 && !mood.halu && M3.begin({ camera, sprites: glyphGroup.children, state: monState, actAt: activeAt });   // 近くに、立体で描く敵がいる
+  if (M3 && !m3) { if (mood.halu) M3.clear(); for (const sp of glyphGroup.children) if (mood.halu) sp.userData.m3 = false; }
+  if (m3) M3.render({ renderer, camera, rt, C: tcols, R: trows });
+  if (M3) { rt.viewport.set(0, 0, tcols, trows); rt.scissor.set(0, 0, tcols, trows); }
   renderer.setRenderTarget(rt);
   renderer.setClearColor(0x000000, 0); renderer.clear();
   renderer.render(scene, camera);
-  renderer.readRenderTargetPixels(rt, 0, 0, tcols, trows, tbuf);
+  renderer.readRenderTargetPixels(rt, 0, 0, tcols, trows * (m3 ? 2 : 1), tbuf);
   renderer.setRenderTarget(null);
   glyphGroup.visible = gv;
   for (const sp of flying) sp.visible = true;
@@ -1906,15 +1918,19 @@ function drawTerm() {
   tctx.font = `400 ${fpx(tch * 0.94)}px "BIZ UDGothic", monospace`;
   tctx.textAlign = 'center'; tctx.textBaseline = 'middle';
   const shadow = tune.shadow ? shadowMask(C, R, depthOf) : null;
+  const mc = m3 && { camera, C, R, tcw, tch, tbuf, put: glyphPut, ctx: tctx, depthOf, font: fpx, lights: lights3(), kindOf: (x, y) => { const i = at(x, y); return tbuf[i + 3] ? Math.round(tbuf[i + 1] / 255 * 15) : 0; } };
+  const occ = m3 ? M3.before(mc) : null;   // 立体の敵が床に落とす影
   if (!mood.halu) glyphBegin();
+  const mine = m3 ? M3.cells(mc) : null;   // 立体の敵が占めた升
   for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) {
     const i = at(x, y);
     // 2. 壁の輪郭の線が通る升は、線の傾きに合った字（drawLines で決めたもの）。面がない所（闇との境）にも引く
+    if (mine && mine[y * C + x]) continue;
     const ln = lines[y * C + x];   // 輪郭の字（なければ null）
     if (!tbuf[i + 3] && !ln) continue;
     const kind = tbuf[i + 3] ? Math.round(tbuf[i + 1] / 255 * 15) : 0;
     const sh = shadow && (kind === 4 || kind === 5 || kind === 10 || kind === 11) ? shadow[y * C + x] : 0;   // 床に落ちた影
-    const lit = tbuf[i] / 255 * (1 - sh);
+    const lit = tbuf[i] / 255 * (1 - sh) * (occ ? 1 - occ[y * C + x] : 1);
     if (lit < 0.03 && !ln) continue;
     let ch = null, v = lit;
     if (ln) {
@@ -1961,14 +1977,17 @@ function drawTerm() {
     }
     glyphPut(ch, tx, (y + 0.5) * tch + tch * 0.04, fill);
   }
+  if (m3) M3.debris(mc);
   if (!mood.halu) tctx.putImageData(glyph.img, 0, 0);
 
   drawSconces(C, R, depthOf);
+  if (m3) M3.marks(mc);
 
   // 3. モンスター・アイテム・飛んでいる物: 升目に写して、壁の向こうでなければ描く（近いほど大きく）
   const list = [];
   const v3 = new THREE.Vector3();
   for (const sp of [...glyphGroup.children, ...flying]) {
+    if (sp.userData.m3) continue;   // 立体で描いた敵
     v3.copy(sp.position).applyMatrix4(camera.matrixWorldInverse);
     const dist = -v3.z;
     if (dist < 0.15) continue;
@@ -1993,6 +2012,7 @@ function drawTerm() {
       // 天井（高さ 1）では隠さない。形は天井より少し背が高いことがあり、部屋の中で頭が天井に切られていた（2026-10-27）。
       // その代わり、升の真下から目の高さまでに手前の横木・壁があれば隠す（扉の向こうの頭は、横木の上の天井越しにも見えない）。
       // 手前の物の高さは、その升の奥行きから戻して求める
+      if (mine) { const mx = Math.floor(px / tcw), my = Math.floor(py / tch); if (mine[my * C + mx] && depthOf(mx, my) < o.dist - 0.2) return true; }   // 手前に立体の敵がいる
       const gx = Math.floor(px / tcw), hor = R / 2, tanH = Math.tan(camera.fov * Math.PI / 360);
       for (let gy = Math.floor(py / tch); gy < hor; gy++) {
         const d = depthOf(gx, gy);
@@ -2161,6 +2181,7 @@ export function effect(d) {
     fx.busyUntil = start + 260;
     fx.hurtAt = { made: now, at: start + LUNGE_HIT };
     fx.lunges.push({ y: d.y, x: d.x, t0: start, hit: !!d.hit });
+    if (M3) M3.attack(d.y, d.x, start + LUNGE_HIT);
     if (d.hit && ATTACK_KIND[d.ch] !== 'none') fx.claws.push({ t0: start + LUNGE_HIT, seed: Math.random(), kind: ATTACK_KIND[d.ch] || 'claw', ch: d.ch });
   } else if (d.type === 'breath') {   // ドラゴンの炎: 口からこちらへ炎が伸びてくる。当たったら画面の下から炎が燃え上がる
     const start = Math.max(now, Math.min(now + 700, fx.busyUntil)), ms = BREATH_STEP * d.path.length;
@@ -2190,7 +2211,8 @@ export function effect(d) {
     const ch = cell ? cell[0] : '*', col = cell && (cell[1] & 15) ? PALETTE[(cell[1] & 15) - 1] : '#ff6a5c';
     fx.hits.push({ y: d.y, x: d.x, t0 });
     fx.nums.push({ y: d.y, x: d.x, t0, text: '-' + d.dmg });
-    if (d.killed) {
+    const solid = M3 && (d.killed ? M3.kill(d.y, d.x, t0) : M3.hit(d.y, d.x, t0));   // 立体の敵は、自分で字を散らして倒れる
+    if (d.killed && !solid) {
       for (let i = 0; i < 16; i++) {
         const a = Math.random() * Math.PI * 2, sp = 0.6 + Math.random() * 1.2;
         fx.debris.push({ y: d.y, x: d.x, t0, ch, col, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, vy: 0.8 + Math.random() * 1.6, h: 0.2 + Math.random() * 0.5 });
@@ -2329,7 +2351,7 @@ function watchHp(grid) {
   fx.lastHp = hp;
 }
 
-const fxActive = now => fx.breaths.length || !!fx.burn || !!fx.gaze || !!fx.frost || transActive(now) || now - fx.shakeT0 < SHAKE_MS || fx.hits.length || fx.nums.length || fx.debris.length || fx.pops.length || fx.trail.length || !!fx.swing || !!fx.toss || fx.lunges.length || fx.claws.length || moodActive();
+const fxActive = now => fx.breaths.length || !!fx.burn || !!fx.gaze || !!fx.frost || transActive(now) || now - fx.shakeT0 < SHAKE_MS || fx.hits.length || fx.nums.length || fx.debris.length || fx.pops.length || fx.trail.length || !!fx.swing || !!fx.toss || fx.lunges.length || fx.claws.length || moodActive() || !!(M3 && M3.busy());
 function startFx() {
   if (fxRunning) return;
   fxRunning = true;
@@ -2832,6 +2854,7 @@ function draw() {
   camera.updateMatrixWorld();
   jitterSprites(now, true);
   drawTerm();
+  if (M3 && !fxRunning && M3.busy()) startFx();   // 立体の敵が動いている間は描き続ける
   jitterSprites(now, false);
   drawFx(now);
   drawCompass();
