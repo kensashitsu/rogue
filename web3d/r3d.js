@@ -105,7 +105,7 @@ export function init(canvas) {
   ({ hwalls, vwalls, rocks, floors, dirts, doors, ceils } = meshes);
   scene.add(glyphGroup);
   resize();
-  if (MON3D) import('./mon3d.js?v=3d-1.93').then(m => { M3 = m.create(THREE); resize(); }).catch(e => console.warn(e));
+  if (MON3D) import('./mon3d.js?v=3d-1.94').then(m => { M3 = m.create(THREE); resize(); }).catch(e => console.warn(e));
   // 触ったら炎の揺らぎを再び動かす（止まっていれば描き直して再開）
   const wake = () => { const idle = !flickTimer; activeAt = performance.now(); if (idle) draw(); };
   for (const ev of ['pointerdown', 'touchstart', 'keydown']) addEventListener(ev, wake, { capture: true, passive: true });
@@ -1987,7 +1987,7 @@ function drawTerm() {
   const list = [];
   const v3 = new THREE.Vector3();
   for (const sp of [...glyphGroup.children, ...flying]) {
-    if (sp.userData.m3) continue;   // 立体で描いた敵
+    if (sp.userData.m3 && sp.userData.ch !== ',') continue;   // 立体で描いた敵・アイテム（魔除けは、きらめきだけここで重ねる）
     v3.copy(sp.position).applyMatrix4(camera.matrixWorldInverse);
     const dist = -v3.z;
     if (dist < 0.15) continue;
@@ -2023,6 +2023,7 @@ function drawTerm() {
       return false;
     };
     const amu = u.ch === ',' && !u.flying;   // イェンダーの魔除け: ほかの物と違って輝いて見える
+    if (u.m3) { o.py += o.size * 0.37; o.size *= 0.6; amuletGlow(o, performance.now()); continue; }
     if (u.flying) o.size = Math.min(o.size, R * tch * 0.14);   // 飛んでいる物は字 1 つで、手元でも大きくなりすぎないように
     else if (drawArt(o, uu)) { if (amu) amuletGlow(o, performance.now()); continue; }
     tctx.font = `700 ${fpx(o.size)}px "BIZ UDGothic", monospace`;

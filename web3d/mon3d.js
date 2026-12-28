@@ -1,5 +1,5 @@
 // 立体の敵（試し・2026-12-28）: URL に ?mon3d=1 を付けたときだけ r3d.js が読み込む。付けなければ、このファイルは使われない。
-// 見えない体を升目の粗さで描き、表面をその敵の字で埋める。今あるのは 1 階の 5 種（K E B S H）と、アイテムの薬・金貨・武器。ほかの敵と遠くの敵は、今までの板のまま。
+// 見えない体を升目の粗さで描き、表面をその敵の字で埋める。今あるのは 1 階の 5 種（K E B S H）と、アイテム 9 種の全部。ほかの敵と遠くの敵は、今までの板のまま。
 // 見本（1 匹ずつ動かして見られるページ）は mihon/snake.html
 const now = () => performance.now(), KINDS = {};
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -548,7 +548,7 @@ KINDS.H = () => walker({
 // 画面との受け渡し。r3d.js の drawTerm から、begin → render → before → cells → debris → marks の順に呼ばれる
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
-// 床のアイテム: 動かないので、形は一度作ったら置くだけ。色番号は 192〜223 を 4 つずつ
+// 床のアイテム: 動かないので、形は一度作ったら置くだけ。色番号は 192〜223 を、col の数だけ順に使う（今は 218 まで）
 // col の null は、その札の元の色（薬の色など）。gloss: 光の照り返し、thin: 光が透ける
 // ---------------------------------------------------------------------------
 const ITEMS = {
@@ -560,7 +560,7 @@ const ITEMS = {
       add(up, tube(THREE, 'z', [[.27, .046, .046], [.37, .046, .046], [.375, .07, .07], [.4, .07, .07], [.405, .04, .04]]), 1);
       add(up, tube(THREE, 'z', [[.395, .038, .038], [.45, .044, .044], [.455, .005, .005]]), 2);
     } },
-  '*': { id: 196, col: [[246, 196, 70], [172, 112, 30]], gloss: [1, .3], paint: 'void main(){ float c = part < .5 ? 1. : abs(vM.z) > .6 ? 0. : 1.;',   // 金貨: 円い金貨が積もった山
+  '*': { id: 195, col: [[246, 196, 70], [172, 112, 30]], gloss: [1, .3], paint: 'void main(){ float c = part < .5 ? 1. : abs(vM.z) > .6 ? 0. : 1.;',   // 金貨: 円い金貨が積もった山
     cast: [[0, .06, 0, .18]],
     build(THREE, add, root) {
       const up = up3(THREE, root), coin = tube(THREE, 'z', [[-.014, .004, .004], [-.013, .062, .062], [.013, .062, .062], [.014, .004, .004]]);
@@ -572,7 +572,7 @@ const ITEMS = {
       }
       for (const [x, z] of [[.36, .1], [-.3, .24], [.12, -.37]]) { const m = add(root, coin, 1); m.position.set(x, .014, z); m.rotation.x = -Math.PI / 2; }   // こぼれた金貨
     } },
-  ')': { id: 200, col: [[206, 218, 230], [120, 134, 152], [226, 178, 84], [150, 84, 50]], gloss: [1, .7, .8, 0], paint: 'void main(){ float c = part < .5 ? (abs(vO.x) < .012 ? 1. : 0.) : part;',   // 武器: 床に落ちた剣
+  ')': { id: 197, col: [[206, 218, 230], [120, 134, 152], [226, 178, 84], [150, 84, 50]], gloss: [1, .7, .8, 0], paint: 'void main(){ float c = part < .5 ? (abs(vO.x) < .012 ? 1. : 0.) : part;',   // 武器: 床に落ちた剣
     cast: [[0, .03, -.2, .05], [0, .03, 0, .05], [0, .03, .14, .1]],
     build(THREE, add, root) {
       const up = new THREE.Group(); up.position.set(0, .025, -.3); up.rotation.order = 'YXZ'; up.rotation.set(-.2, 0, -.5); root.add(up);   // 鍔の片側が床に着き、柄が少し浮いて、刃の面がこちらを向く
@@ -581,10 +581,59 @@ const ITEMS = {
       add(up, tube(THREE, 'z', [[.38, .022, .022], [.45, .028, .028], [.52, .022, .022]]), 3);
       add(up, tube(THREE, 'z', [[.51, .015, .015], [.53, .042, .042], [.56, .042, .042], [.58, .01, .01]]), 2);
     } },
+  '?': { id: 201, col: [[214, 204, 176], [104, 92, 78], [168, 112, 66]], gloss: [0, 0, .2],   // 巻物: 半分ほどけて、端が手前へ伸びた紙
+    paint: 'void main(){ float c = part; if (part < .5 && abs(vO.x) > .035 && abs(vO.z) < .17 && fract(vO.x * 14.) < .45 && fract(sin(floor(vO.z * 40.) * 7.3 + floor(vO.x * 14.) * 3.1) * 43.7) > .3) c = 1.;',
+    cast: [[-.1, .05, -.12, .08], [-.1, .05, .12, .08], [.08, .02, 0, .16]],
+    build(THREE, add, root) {
+      const roll = add(root, tube(THREE, 'z', [[-.23, .06, .06], [-.225, .072, .072], [.225, .072, .072], [.23, .06, .06]]), 0); roll.position.set(-.11, .072, 0);
+      for (const z of [-1, 1]) { const k = add(root, tube(THREE, 'z', [[-.04, .02, .02], [.02, .022, .022], [.03, .034, .034], [.06, .034, .034], [.07, .01, .01]]), 2); k.position.set(-.11, .072, z * .235); if (z < 0) k.rotation.y = Math.PI; }
+      const g = new THREE.PlaneGeometry(.34, .44, 14, 1), P = g.attributes.position;   // 紙: 手前の端が少し巻き上がる
+      for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getY(i), u = (x + .17) / .34; P.setXYZ(i, x, .012 + .1 * sm(.72, 1.05, u) + .012 * Math.sin(u * 5), z); }
+      g.computeVertexNormals(); const N = g.attributes.normal; for (let i = 0; i < N.count; i++) if (N.getY(i) < 0) N.setXYZ(i, -N.getX(i), -N.getY(i), -N.getZ(i));
+      add(root, g, 0).position.set(.07, 0, 0);
+    } },
+  ']': { id: 204, col: [null, [58, 62, 74], [178, 128, 72]], gloss: [1, 0, .5],   // 鎧: 床に座った胸当て。後ろへ少し傾き、首と腕の穴が暗い
+    paint: 'void main(){ float c = part; if (part < .5) c = vO.z > .3 - .5 * max(0., .075 - abs(vO.x)) * step(0., vO.y) && abs(vO.x) < .085 ? 1. : abs(vO.x) > .15 && vO.z > .17 ? 1. : abs(vO.z - .06) < .022 ? 2. : 0.; else if (part > 2.5) c = 0.;',
+    cast: [[0, .06, -.1, .12], [0, .06, .1, .12], [-.06, .2, 0, .14]],
+    build(THREE, add, root) {
+      const g = new THREE.Group(); g.position.y = .02; g.rotation.z = .3; root.add(g); const up = up3(THREE, g); up.rotation.z = -Math.PI / 2;
+      add(up, tube(THREE, 'z', [[-.01, .165, .115], [.05, .135, .095], [.13, .165, .125], [.22, .195, .135], [.29, .165, .1], [.33, .1, .07], [.335, .03, .03]]), 0);
+      for (const k of [-1, 1]) add(up, tube(THREE, 'x', [[-.075, .02, .015], [-.05, .075, .04], [.02, .085, .045], [.07, .05, .03], [.08, .01, .01]]), 3).position.set(k * .19, 0, .3);
+    } },
+  '/': { id: 207, col: [[168, 112, 66], [226, 178, 84], [255, 226, 140]], gloss: [.3, .8, 0], glow: 2, paint: 'void main(){ float c = part < .5 ? (abs(vO.z + .3) < .02 || abs(vO.z - .27) < .02 ? 1. : 0.) : part;',   // 杖: 先に光る玉
+    cast: [[0, .03, -.25, .03], [0, .03, 0, .03], [0, .03, .25, .04]],
+    build(THREE, add, root) {
+      const up = new THREE.Group(); up.position.set(0, .06, 0); up.rotation.x = -.05; root.add(up);
+      add(up, tube(THREE, 'z', [[-.33, .01, .01], [-.32, .03, .03], [.2, .036, .036], [.29, .042, .042], [.3, .01, .01]]), 0);
+      const o = add(up, new THREE.SphereGeometry(.066, 12, 8), 2); o.position.z = .35;
+    } },
+  ':': { id: 210, col: [[250, 134, 78], [255, 248, 228], [186, 84, 48]], gloss: [.45, .3, .2], paint: 'void main(){ float c = part < .5 ? (h(vO * .7) > .72 ? 2. : 0.) : part;',   // 食料: 骨付き肉
+    cast: [[0, .08, -.1, .15], [0, .04, .2, .05]],
+    build(THREE, add, root) {
+      const up = new THREE.Group(); up.position.set(0, .125, -.1); up.rotation.x = .22; root.add(up);
+      add(up, tube(THREE, 'z', [[-.17, .02, .02], [-.155, .07, .065], [-.09, .13, .12], [0, .15, .13], [.09, .115, .1], [.17, .055, .05], [.2, .02, .02]]), 0);
+      add(up, tube(THREE, 'z', [[.15, .026, .026], [.34, .026, .026]]), 1);
+      for (const k of [-1, 1]) add(up, new THREE.SphereGeometry(.042, 10, 7), 1).position.set(k * .034, 0, .36);
+    } },
+  '=': { id: 213, col: [null, [255, 240, 190]], gloss: [1, 1], glow: 1, paint: 'void main(){ float c = part;',   // 指輪: 宝石を枕に、輪が手前へ傾く
+    cast: [[0, .04, 0, .12]],
+    build(THREE, add, root) {
+      const up = new THREE.Group(); up.position.set(0, .1, 0); up.rotation.z = -.62; root.add(up);
+      add(up, new THREE.TorusGeometry(.125, .024, 8, 26).rotateX(Math.PI / 2), 0);
+      const g = add(up, new THREE.OctahedronGeometry(.058, 0), 1); g.position.set(-.165, .012, 0);
+    } },
+  ',': { id: 215, col: [null, [255, 214, 120], [255, 246, 214]], gloss: [1, 1, 1], glow: 2, paint: 'void main(){ float c = part;',   // 魔除け: 床に広がった鎖と、手前に光る玉の飾り
+    cast: [[.16, .04, 0, .1], [-.1, .02, 0, .15]],
+    build(THREE, add, root) {
+      const link = new THREE.SphereGeometry(.024, 7, 5), n = 26;
+      for (let i = 0; i < n; i++) { const a = (i + .5) / n * Math.PI * 2, x = Math.cos(a), z = Math.sin(a); add(root, link, 0).position.set(-.1 + x * .2 + (x > 0 ? .06 * (1 - Math.abs(z)) : 0), .024, z * .25 * (1 - .25 * Math.max(0, x))); }
+      const up = new THREE.Group(); up.position.set(.24, .06, 0); up.rotation.z = -.5; root.add(up);
+      add(up, new THREE.TorusGeometry(.085, .022, 7, 20).rotateX(Math.PI / 2), 1); add(up, new THREE.SphereGeometry(.058, 12, 8), 2);
+    } },
 };
 function up3(THREE, root) { const g = new THREE.Group(), h = new THREE.Group(); g.rotation.x = -Math.PI / 2; g.add(h); root.add(g); return h; }   // 筒の軸 z を上に向ける
 const ISIZE = .65, IFAR = 9, IMAX = 12;   // 床のアイテムの大きさ・立体で描く遠さと数（遠くで板に戻すと、急に大きく立って見える）
-const ITEM_OF = Object.keys(ITEMS);
+const ITEM_OF = []; for (const ch in ITEMS) ITEMS[ch].col.forEach((_, i) => { ITEM_OF[ITEMS[ch].id - 192 + i] = ch; });
 function gleam(E, x, y, z, nx, ny, nz) {   // 照り返し: 燭台と手元の明かりが、面で跳ね返って目に届く分
   let vx = E.cam.x - x, vy = E.cam.y - y, vz = E.cam.z - z; const vl = Math.hypot(vx, vy, vz) || 1; vx /= vl; vy /= vl; vz /= vl;
   let g = Math.max(0, nx * vx + ny * vy + nz * vz) ** 24 * .5 * E.hand / (1 + .5 * vl * vl);
@@ -737,9 +786,9 @@ export function create(THREE) {
         const px = o.x + e[0] * kx + e[4] * ky - e[8] * d, py = o.y + e[1] * kx + e[5] * ky - e[9] * d, pz = o.z + e[2] * kx + e[6] * ky - e[10] * d;
         const c = tbuf[i + 2];
         if (c > 191 && c < 224) {   // アイテム
-          const os = near[ITEM_OF[(c - 192) >> 2]]; if (!os) continue;
+          const os = near[ITEM_OF[c - 192]]; if (!os) continue;
           let o = os[0]; if (os.length > 1) { let bd = 1e9; for (const q of os) { const dd = (q.x - px) ** 2 + (q.z - pz) ** 2; if (dd < bd) { bd = dd; o = q; } } }
-          o.n++; const n = c & 3, D = o.D, col = shade(o.E, px, py + .14, pz, nx, ny, nz, D.col[n] || o.col, D.thin && D.thin.includes(n)), g = D.gloss[n] ? D.gloss[n] * gleam(o.E, px, py, pz, nx, ny, nz) : 0;
+          o.n++; const D = o.D, n = c - D.id, col = D.glow === n ? D.col[n] : shade(o.E, px, py + .14, pz, nx, ny, nz, D.col[n] || o.col, D.thin && D.thin.includes(n)), g = D.gloss[n] ? D.gloss[n] * gleam(o.E, px, py, pz, nx, ny, nz) : 0;
           put(o.ch + '!', (x + .5) * tcw, (y + .54) * tch, num([mix(col[0], 255, g), mix(col[1], 246, g), mix(col[2], 220, g)]));
           mine[y * C + x] = 1; tbuf[j + 3] = a; continue;
         }
