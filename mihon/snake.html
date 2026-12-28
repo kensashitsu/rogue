@@ -3477,7 +3477,7 @@ function marks(mark, proj, ctx, font) {
   for (const s of [-1, 1]) { const e = at(G.head, s * D.eye[0], D.eye[1], D.eye[2]); mark(e.x, e.y, e.z, zz ? '-' : '*', zz ? '#a08890' : '#ffe08a', D.eye[3], [e.x - c[0], e.y - c[1], e.z - c[2]]); }
   if (k.shut > .8) { const p = proj(c[0], c[1] + .24, c[2]); if (p) { const z = p.u * .09; ctx.fillStyle = '#6cc6d6'; ctx.font = `700 ${font(z)}px "BIZ UDGothic", monospace`; ctx.fillText('z', p.x, p.y + z * .6); ctx.font = `700 ${font(z * 1.4)}px "BIZ UDGothic", monospace`; ctx.fillText('Z', p.x + z * .8, p.y - z * .4); } }
 }
-const api = { k, bits: kb, H: [H[0], .5, H[2]], ch: D.ch, id: D.id, col: D.col, thin: [], hand: D.hand, E: null, act: wAct, busy: () => on() && !(S.far || S.flat) && !k.slow && !k.still, step: wStep, setup, pose, casters, marks, on, hid: () => S.far || S.flat || !on() || k.dead, root: () => G.root };
+const api = { k, bits: kb, H: [H[0], .5, H[2]], ch: D.ch, id: D.id, col: D.col, thin: [], hand: D.hand, E: null, act: wAct, busy: () => on() && !(S.far || S.flat) && !k.slow && !k.still, step: wStep, setup, pose, casters, marks, on, rest: REST, hid: () => S.far || S.flat || !on() || k.dead, root: () => G.root };
 return api;
 }
 // エミュー: 蓑のように垂れた羽、青い首、2本の長い脚
@@ -3517,10 +3517,11 @@ const EMU = walker({
 // ホブゴブリン: 大きな頭と耳、猫背、棍棒。写実の人には寄せず、影の形で分かるようにする
 // 腕の角度: 0=真下、1.57=前、3.14=真上。ar/ae/ac=右の肩・肘・棍棒、al=左の肩
 const HOB = walker({
-  rest: { bh: .36, bp: .28, ar: .75, ae: 1.35, ac: 1.15, al: .35, ah: 0, hy: 0, roll: 0, shut: 0 }, side: .4, beat: [2, .42, .85, 1.6], vmax: 2.2, sit: .2, hip: .03, knee: 1,
-  run: { bp: .5, ar: 1.0, ae: 1.3, ac: 1.0, al: .5, roll: -.08 }, wind: { bp: -.12, ar: 2.75, ae: .9, ac: .8, al: 1.3, ah: .1 }, strike: { bp: .7, bh: .3, ar: 1.15, ae: .15, ac: .35, al: -.5, ah: .1 }, hit: { bp: -.4, ar: 1.7, ae: .4, ac: .9, al: 1.9, ah: .35, hy: .5, roll: .2 },
-  fall: [{ bh: .22, bp: .5, ar: .3, ae: .3, al: .3, ah: -.4 }, { bh: .3, roll: 1.45, bp: .1, ar: 1.9, ae: .3, ac: .5, al: 1.2, ah: .2 }], sleep: { bh: .11, bp: .3, ar: .7, ae: .25, ac: .6, al: .7, ah: -.55, shut: 1 },
+  rest: { bh: .36, bp: .2, ar: .3, ae: .1, ac: .15, al: .2, sp: .8, ah: 0, hy: 0, roll: 0, shut: 0 }, side: .2, beat: [2, .42, .85, 1.6], vmax: 2.2, sit: .2, hip: .03, knee: 1,
+  run: { sp: .5, bp: .5, ar: 1.0, ae: 1.3, ac: 1.0, al: .5, roll: -.08 }, wind: { sp: .3, bp: -.12, ar: 2.75, ae: .9, ac: .8, al: 1.3, ah: .1 }, strike: { sp: .4, bp: .7, bh: .3, ar: 1.15, ae: .15, ac: .35, al: -.5, ah: .1 }, hit: { sp: .2, bp: -.4, ar: 1.7, ae: .4, ac: .9, al: 1.9, ah: .35, hy: .5, roll: .2 },
+  fall: [{ bh: .22, bp: .5, ar: .3, ae: .3, al: .3, ah: -.4 }, { bh: .3, roll: 1.45, bp: .1, ar: 1.9, ae: .3, ac: .5, al: 1.2, ah: .2 }], sleep: { sp: .5, bh: .11, bp: .3, ar: .7, ae: .25, ac: .6, al: .7, ah: -.55, shut: 1 },
   upper({ body, head, arms, club }, k, bh) {
+    arms[0].side.rotation.z = k.sp;   // 棍棒の腕の開き（正=下げた腕が外へ、負=上げた腕が外へ）
     const w = k.run * Math.sin(k.ph); body.position.set(0, bh, 0); body.rotation.set(k.bp, .22 * w, .06 * w);
     head.rotation.set(-k.ah - k.bp, k.hy - .2 * w, 0);
     arms.forEach(({ up, lo }, i) => { up.rotation.x = Math.PI / 2 - (i ? k.al + .75 * w : k.ar - .35 * w) - k.bp; lo.rotation.x = -(i ? .5 : k.ae); }); club.rotation.x = -k.ac;
@@ -3529,7 +3530,7 @@ const HOB = walker({
   ch: 'H', id: 224, home: [29.6, 0, 6.5], scale: 1.12, hand: 2.6, stride: .5, leg: [.17, .17], eye: [.05, .022, .09, .08],
   col: [[242, 84, 62], [255, 150, 106], [158, 46, 44], [150, 116, 150], [255, 172, 136], [255, 240, 220], [226, 180, 112], [84, 24, 30]],   // 肌・腹と鼻・肌の影・腰布・耳の内・歯・棍棒・口
   paint: `void main(){ if (h(vO + part) < cut) discard; float c = 0.;
-        if (part < .5) c = vO.z < .035 ? 3. : vO.z > .185 ? 2. : (vO.y < -.045 && abs(vO.x) < .075 && vO.z < .185 ? 1. : 0.);
+        if (part < .5) c = vO.z < .035 ? 3. : vO.z > .185 ? 2. : (vO.y < -.045 && abs(vO.x) < .075 && vO.z < .185 ? 0. : 2.);
         else if (part < 1.5) { bool f = vO.z > .045 && abs(vO.x) < .075; c = f && abs(vO.y + .045) < .016 ? (sin(vO.x * 105.) > .1 ? 5. : 7.) : (vO.y > .075 ? 2. : vO.z > .05 && vO.y > -.03 ? 1. : 0.); }
         else if (part < 2.5) c = vM.z > .2 && vO.x < .25 ? 4. : 0.;
         else if (part < 3.5) c = 1.;
@@ -3539,16 +3540,16 @@ const HOB = walker({
   build(THREE, add, grp, scene) {
     const root = grp(scene); root.scale.setScalar(1.12); root.rotation.order = 'YXZ'; const body = grp(root), torso = grp(body); torso.rotation.x = -Math.PI / 2;
     add(torso, tube(THREE, 'z', [[-.07, .1, .085], [-.02, .112, .095], [.07, .125, .11, -.012], [.16, .135, .1, .006], [.23, .12, .08, .016], [.29, .06, .05, .01]]), 0);
-    const head = grp(body); head.position.set(0, .33, .06);
+    const head = grp(body); head.position.set(0, .345, .06); head.scale.setScalar(1.15);
     add(head, tube(THREE, 'z', [[-.1, .03, .03], [-.075, .085, .078], [-.01, .122, .102], [.05, .112, .09, -.004], [.085, .08, .062, -.012], [.105, .03, .025, -.02]]), 1);
     add(head, tube(THREE, 'z', [[.07, .034, .03, -.004], [.125, .03, .028, -.014], [.165, .008, .008, -.026]]), 3);
-    for (const s of [1, -1]) { const e = grp(head); e.scale.x = s; e.rotation.set(0, .2, .62); add(e, tube(THREE, 'x', [[.08, .022, .055], [.16, .018, .062], [.25, .012, .036], [.33, .004, .006]]), 2); }
+    for (const s of [1, -1]) { const e = grp(head); e.scale.x = s; e.rotation.set(0, s * .2, s * .5); add(e, tube(THREE, 'x', [[.08, .022, .055], [.16, .018, .062], [.25, .012, .036], [.33, .004, .006]]), 2); }
     let club; const arms = [1, -1].map(s => { const side = grp(body); side.position.set(s * .135, .225, 0); side.rotation.z = s * .55; const up = grp(side), lo = grp(up); lo.position.z = .15;
       add(up, tube(THREE, 'z', [[-.03, .045, .045], [.03, .05, .05], [.15, .034, .034]]), 4); add(lo, tube(THREE, 'z', [[-.01, .034, .034], [.07, .042, .042], [.14, .034, .034], [.17, .044, .044], [.205, .02, .02]]), 4);
-      if (s > 0) { club = grp(lo); club.position.z = .17; add(club, tube(THREE, 'z', [[-.07, .018, .018], [.05, .024, .024], [.18, .046, .046], [.3, .062, .062], [.35, .05, .05], [.365, .01, .01]]), 5); } return { up, lo }; });
+      if (s > 0) { club = grp(lo); club.position.z = .17; add(club, tube(THREE, 'z', [[-.07, .018, .018], [.05, .024, .024], [.18, .046, .046], [.3, .062, .062], [.35, .05, .05], [.365, .01, .01]]), 5); } return { side, up, lo }; });
     const legs = [1, -1].map(s => { const up = grp(root), lo = grp(root), foot = grp(root);
       add(up, tube(THREE, 'z', [[-.03, .06, .06], [.05, .06, .06], [.17, .042, .042]]), 4); add(lo, tube(THREE, 'z', [[-.01, .042, .042], [.06, .046, .046], [.17, .034, .034]]), 4);
-      add(foot, tube(THREE, 'z', [[-.05, .025, .02, -.008], [.02, .044, .03, -.006], [.09, .046, .022, -.014], [.12, .015, .01, -.02]]), 4); return { up, lo, foot, x: s * .08 }; });
+      add(foot, tube(THREE, 'z', [[-.05, .025, .02, -.008], [.02, .044, .03, -.006], [.09, .046, .022, -.014], [.12, .015, .01, -.02]]), 4); return { up, lo, foot, x: s * .1 }; });
     return { root, body, torso, head, arms, club, legs };
   } });
 FLY.push(EMU, HOB);
