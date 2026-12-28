@@ -105,7 +105,7 @@ export function init(canvas) {
   ({ hwalls, vwalls, rocks, floors, dirts, doors, ceils } = meshes);
   scene.add(glyphGroup);
   resize();
-  if (MON3D) import('./mon3d.js?v=3d-1.95').then(m => { M3 = m.create(THREE); resize(); }).catch(e => console.warn(e));
+  if (MON3D) import('./mon3d.js?v=3d-1.96').then(m => { M3 = m.create(THREE); resize(); }).catch(e => console.warn(e));
   // 触ったら炎の揺らぎを再び動かす（止まっていれば描き直して再開）
   const wake = () => { const idle = !flickTimer; activeAt = performance.now(); if (idle) draw(); };
   for (const ev of ['pointerdown', 'touchstart', 'keydown']) addEventListener(ev, wake, { capture: true, passive: true });
@@ -2204,6 +2204,7 @@ export function effect(d) {
     fx.toss = { t0: now, w: d.w, ch: d.ch || ')', fired: !!d.fired };
   } else if (d.type === 'swing') {
     fx.swing = { t0: now, w: d.w in SWING_ART ? d.w : -1, hit: !!d.hit, y: d.y, x: d.x };
+    fx.swing.m3 = !!M3 && !mood.halu && M3.swing(fx.swing.w, fx.swing.hit, d.y, d.x, now);   // 立体の武器は、drawTerm の中で振る
     fx.busyUntil = Math.max(fx.busyUntil, now + 320);   // 敵の反撃は、こちらの刃が届いて止まってから
   } else if (d.type === 'hit') {
     const delay = fx.swing && now - fx.swing.t0 < 60 ? SWING_HIT : 0;   // 振った刃が届いてから当たりを見せる
@@ -2805,7 +2806,7 @@ function drawFx(now) {
   if (fx.burn && now >= fx.burn.t0) drawBurn(now);
   if (fx.gaze && now >= fx.gaze.t0) drawGaze(now);
   if (fx.frost && now >= fx.frost.t0) drawFrost(now);
-  if (fx.swing) drawSwing(now);
+  if (fx.swing && !fx.swing.m3) drawSwing(now);
   if (fx.toss) drawToss(now);
   for (const c of fx.claws) drawClaw(c, now);
   const dark = transDark(now);   // 階段・落とし穴の暗転

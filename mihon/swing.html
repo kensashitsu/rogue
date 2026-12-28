@@ -1,0 +1,41 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>長剣の振り 見本</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDGothic:wght@400;700&display=swap" crossorigin>
+<style>
+html,body{margin:0;height:100dvh;background:#0b0d0f;color:#c8ccd1;font-family:"BIZ UDGothic",monospace;overflow:hidden}
+body{display:flex;flex-direction:column}
+#box{position:relative;flex:1;min-height:0}
+#v3,#v3t,#v3fx{position:absolute;inset:0;width:100%!important;height:100%!important;pointer-events:none}
+#v3hurt,#v3blind,#v3compass{display:none}
+#lab{position:absolute;left:10px;top:calc(8px + env(safe-area-inset-top));z-index:3;font-size:16px;color:#f0c652;pointer-events:none}
+#ui{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px 10px calc(10px + env(safe-area-inset-bottom));max-width:640px;width:100%;box-sizing:border-box;margin:0 auto}
+button{font:700 16px "BIZ UDGothic",monospace;height:48px;background:#222830;color:#c8ccd1;border:1px solid #2c333c;border-radius:8px;touch-action:manipulation}
+button.on{border-color:#f0c652;color:#f0c652}
+</style></head><body>
+<div id="box"><canvas id="v3"></canvas><div id="lab"></div></div>
+<div id="ui"><button data-m="0">今の振り</button><button data-m="1">立体の振り</button><button id="slow">ゆっくり</button><button data-a="hit">当たり</button><button data-a="miss">空振り</button><button data-a="kill">とどめ</button></div>
+<script type="module">
+// 立体の武器の見本。ゲーム本体の描き方（../web3d/r3d.js）をそのまま使う
+if (new URLSearchParams(location.search).get('mon3d') !== '1') history.replaceState(null, '', '?mon3d=1');
+let sp = 1, base = 0, from = 0; const N = performance.now.bind(performance), raf = requestAnimationFrame.bind(window);   // 「ゆっくり」: 時計ごと遅らせる
+performance.now = () => base + (N() - from) * sp; window.requestAnimationFrame = f => raf(() => f(performance.now()));
+const speed = v => { base = performance.now(); from = N(); sp = v; };
+const r = await import('../web3d/r3d.js?v=3d-1.96'), $ = s => document.querySelectorAll(s);
+const ROOM = [[4, 22, '-----+-----'], [5, 22, '|.........|'], [6, 22, '|.........|'], [7, 22, '|.........|'], [8, 22, '|.........|'], [9, 22, '|.........|'], [10, 22, '-----------']], ME = [8, 27], FOE = [7, 27];
+const grid = foe => { const g = Array.from({ length: 24 }, () => Array(80).fill(null)); ROOM.forEach(([y, x, s]) => [...s].forEach((c, i) => { g[y][x + i] = [c, 0]; })); if (foe) g[FOE[0]][FOE[1]] = ['H', 2]; g[ME[0]][ME[1]] = ['@', 0]; [...'階:1 HP:12(12)'].forEach((c, i) => { g[23][i] = [c, 0]; }); return g; };
+const put = foe => { r.effect({ type: 'mons', mons: foe ? [[...FOE, 0, 1, 'H']] : [] }); r.update(grid(foe), ME); };
+r.init(document.getElementById('v3')); r.effect({ type: 'rooms', rooms: [[4, 22, 10, 32, 0]] }); put(true); for (let i = 0; i < 8 && r.getFacing() !== 0; i++) r.turn(1);
+let mode = 1, busy = false;
+const show = () => { globalThis.__swing3d = !!mode; $('[data-m]').forEach(b => b.classList.toggle('on', +b.dataset.m === mode)); document.getElementById('slow').classList.toggle('on', sp < 1); document.getElementById('lab').textContent = mode ? '立体の振り' : '今の振り'; };
+function act(a) {
+  if (busy) return; busy = true;
+  r.effect({ type: 'swing', w: 1, hit: a !== 'miss', y: FOE[0], x: FOE[1] });
+  if (a !== 'miss') r.effect({ type: 'hit', y: FOE[0], x: FOE[1], dmg: a === 'kill' ? 9 : 4, killed: a === 'kill' });
+  if (a === 'kill') { put(false); setTimeout(() => { put(true); busy = false; }, 2600 / sp); } else setTimeout(() => { busy = false; }, 480 / sp);
+}
+$('[data-m]').forEach(b => b.onclick = () => { mode = +b.dataset.m; show(); act('hit'); });
+$('[data-a]').forEach(b => b.onclick = () => act(b.dataset.a));
+document.getElementById('slow').onclick = () => { speed(sp < 1 ? 1 : .2); show(); };
+show(); window.ready = 1;
+</script></body></html>
