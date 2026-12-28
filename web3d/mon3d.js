@@ -1,5 +1,5 @@
 // 立体の敵（試し・2026-12-28）: URL に ?mon3d=1 を付けたときだけ r3d.js が読み込む。付けなければ、このファイルは使われない。
-// 見えない体を升目の粗さで描き、表面をその敵の字で埋める。今あるのは 1 階の 5 種（K E B S H）と、自分が振る長剣（ARMS）。アイテムは元の絵のまま（立体の 9 種は切ってある）。ほかの敵と遠くの敵は、今までの板のまま。
+// 見えない体を升目の粗さで描き、表面をその敵の字で埋める。今あるのは 1 階の 5 種（K E B S H）。自分が振る長剣（ARMS）は切ってある。アイテムは元の絵のまま（立体の 9 種は切ってある）。ほかの敵と遠くの敵は、今までの板のまま。
 // 見本（1 匹ずつ動かして見られるページ）は mihon/snake.html
 const now = () => performance.now(), KINDS = {};
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -769,7 +769,8 @@ export function create(THREE) {
     attack(y, x, at) { const m = cellAt(y, x); if (!m) return false; m.queue.push({ at: at - 200, t0: at - m.leads * 1000, name: 'bite' }); m.queue.sort((a, b) => a.at - b.at); return true; },
     kill(y, x, at) { const m = cellAt(y, x); if (!m) return false; m.dying = now(); m.queue = [{ at, t0: at - 120, name: 'kill' }]; return true; },
     // 自分が武器を振る。立体の形がある武器なら true
-    swing(w, hit, y, x, t0) { if (!ARMS[w] || globalThis.__swing3d === false) return false; if (sw) armOf(sw.w).root.visible = false; sw = { w, hit, x: x + .5, z: y + .5, t0, t: 0, yaw: 0 }; return true; },
+    swing(w, hit, y, x, t0) { if (!ARMS[w] || !globalThis.__swing3d) return false;   // 切ってある: 今の振りのほうが分かりやすい（2026-12-28 ユーザー判断）。見本 mihon/swing.html だけが使う
+      if (sw) armOf(sw.w).root.visible = false; sw = { w, hit, x: x + .5, z: y + .5, t0, t: 0, yaw: 0 }; return true; },
     clear() { for (const m of live) drop(m); live = []; for (const [c, o] of items) idrop(c, o); turned.clear(); },
     busy: () => !!sw || live.some(m => m.queue.length || m.bits.length || !m.dead && m.busy()),
 
