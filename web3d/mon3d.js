@@ -1,5 +1,5 @@
 // 立体の敵（試し・2026-12-28）: URL に ?mon3d=1 を付けたときだけ r3d.js が読み込む。付けなければ、このファイルは使われない。
-// 見えない体を升目の粗さで描き、表面をその敵の字で埋める。今あるのは 1 階の 5 種（K E B S H）。ほかの敵と遠くの敵は、今までの板のまま。
+// 見えない体を升目の粗さで描き、表面をその敵の字で埋める。今あるのは 1 階の 5 種（K E B S H）と、アイテムの薬・金貨・武器。ほかの敵と遠くの敵は、今までの板のまま。
 // 見本（1 匹ずつ動かして見られるページ）は mihon/snake.html
 const now = () => performance.now(), KINDS = {};
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -202,7 +202,7 @@ const api = { ch: 'S', H, F: [0, 0], face: null, bits, id: 0, hand: 1, E: null, 
     const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { front: { value: -1 }, hurt: { value: 0 } },
     vertexShader: `attribute float aA, aU; varying float vA, vD, vU; varying vec3 vN; void main(){ vA=aA; vU=aU; vN=normal; vec4 m=viewMatrix*vec4(position,1.); vD=-m.z; gl_Position=projectionMatrix*m; }`,
     // 法線を 2 つの数に畳む（八面体）。青は体の位置、透明度は奥行き
-    fragmentShader: `uniform float front, hurt; varying float vA, vD, vU; varying vec3 vN; void main(){ if(vA<front || fract(sin(dot(floor(vec2(vA*20.,vU*4.)),vec2(12.9,78.2)))*43758.5)<hurt) discard; vec3 n=normalize(vN); n/=abs(n.x)+abs(n.y)+abs(n.z); vec2 e=n.y>=0.?n.xz:(1.-abs(n.zx))*vec2(n.x>=0.?1.:-1.,n.z>=0.?1.:-1.); gl_FragColor=vec4(e*.5+.5, (floor(clamp(vA/3.4,0.,1.)*55.)*4.+floor(clamp(vU*.5+.5,0.,.99)*4.))/255., clamp(vD/16.,1./255.,1.)); }` });
+    fragmentShader: `uniform float front, hurt; varying float vA, vD, vU; varying vec3 vN; void main(){ if(vA<front || fract(sin(dot(floor(vec2(vA*20.,vU*4.)),vec2(12.9,78.2)))*43758.5)<hurt) discard; vec3 n=normalize(vN); n/=abs(n.x)+abs(n.y)+abs(n.z); vec2 e=n.y>=0.?n.xz:(1.-abs(n.zx))*vec2(n.x>=0.?1.:-1.,n.z>=0.?1.:-1.); gl_FragColor=vec4(e*.5+.5, (floor(clamp(vA/3.4,0.,1.)*47.)*4.+floor(clamp(vU*.5+.5,0.,.99)*4.))/255., clamp(vD/16.,1./255.,1.)); }` });
     const body = new THREE.Mesh(mesh(THREE, N), mat), jaw = new THREE.Mesh(mesh(THREE, 6), mat), root = new THREE.Group();
     body.frustumCulled = jaw.frustumCulled = false; root.add(body, jaw); scene.add(root); G = { root, body, jaw, mat, ver: -1 };
   },
@@ -211,7 +211,7 @@ const api = { ch: 'S', H, F: [0, 0], face: null, bits, id: 0, hand: 1, E: null, 
     fill(G.body, N, surf, i => i * L / (N - 1)); fill(G.jaw, 6, (i, th, o) => jawPt(i / 5, th, o), i => .2 - i * .03); G.mat.uniforms.front.value = st.front;
   },
   casters: () => node.filter((n, i) => i % 3 === 0 && n.a >= st.front),
-  color: m => skin((m >> 2) / 55 * 3.4, ((m & 3) + .5) / 2 - 1), clear: () => false,
+  color: m => skin((m >> 2) / 47 * 3.4, ((m & 3) + .5) / 2 - 1), clear: () => false,
   marks(mark, proj, ctx, font) {
     if (st.dead || st.front >= .05) return;
     for (const k of [-1, 1]) {   // 目
@@ -319,7 +319,7 @@ return api;
 function partMat(THREE, D, cut, part) {   // 部品の材質: 向き・色番号・奥行きを書く
   return new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { part: { value: part }, cut },
     vertexShader: `varying vec3 vN, vO, vM; varying float vD; void main(){ vO=position; vM=normal; vN=mat3(modelMatrix)*normal; vec4 m=viewMatrix*modelMatrix*vec4(position,1.); vD=-m.z; gl_Position=projectionMatrix*m; }`,
-    // 青の上のほうを飛ぶ敵の色番号にする（ケストレル 248〜、バット 240〜、エミュー 232〜、ホブゴブリン 224〜。蛇は 223 まで）
+    // 青の上のほうを飛ぶ敵の色番号にする（ケストレル 248〜、バット 240〜、エミュー 232〜、ホブゴブリン 224〜。アイテム 192〜223。蛇は 191 まで）
     fragmentShader: `uniform float part, cut; varying vec3 vN, vO, vM; varying float vD;
       float h(vec3 p){ return fract(sin(dot(floor(p*22.), vec3(12.9,78.2,37.7)))*43758.5); }
       ${D.paint}
@@ -547,6 +547,49 @@ KINDS.H = () => walker({
 // ---------------------------------------------------------------------------
 // 画面との受け渡し。r3d.js の drawTerm から、begin → render → before → cells → debris → marks の順に呼ばれる
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// 床のアイテム: 動かないので、形は一度作ったら置くだけ。色番号は 192〜223 を 4 つずつ
+// col の null は、その札の元の色（薬の色など）。gloss: 光の照り返し、thin: 光が透ける
+// ---------------------------------------------------------------------------
+const ITEMS = {
+  '!': { id: 192, col: [null, [150, 176, 196], [176, 122, 74]], gloss: [.9, 1, 0], thin: [0, 1], paint: 'void main(){ float c = part < .5 ? (vO.z > .215 ? 1. : 0.) : part;',   // 薬: 丸い瓶・首・栓
+    cast: [[0, .14, 0, .13]],
+    build(THREE, add, root) {
+      const up = up3(THREE, root);
+      add(up, tube(THREE, 'z', [[0, .01, .01], [.004, .1, .1], [.03, .145, .145], [.09, .178, .178], [.15, .172, .172], [.21, .13, .13], [.25, .075, .075], [.28, .05, .05]]), 0);
+      add(up, tube(THREE, 'z', [[.27, .046, .046], [.37, .046, .046], [.375, .07, .07], [.4, .07, .07], [.405, .04, .04]]), 1);
+      add(up, tube(THREE, 'z', [[.395, .038, .038], [.45, .044, .044], [.455, .005, .005]]), 2);
+    } },
+  '*': { id: 196, col: [[246, 196, 70], [172, 112, 30]], gloss: [1, .3], paint: 'void main(){ float c = part < .5 ? 1. : abs(vM.z) > .6 ? 0. : 1.;',   // 金貨: 円い金貨が積もった山
+    cast: [[0, .08, 0, .16]],
+    build(THREE, add, root) {
+      root.scale.setScalar(.78); const up = up3(THREE, root), coin = tube(THREE, 'z', [[-.014, .004, .004], [-.013, .062, .062], [.013, .062, .062], [.014, .004, .004]]);
+      add(up, tube(THREE, 'z', [[0, .27, .27], [.07, .2, .2], [.16, .1, .1], [.22, .02, .02]]), 0);
+      let q = 7; const rnd = () => (q = q * 16807 % 2147483647) / 2147483647;
+      for (const [n, rad, h] of [[13, .27, .02], [11, .215, .07], [8, .15, .13], [5, .085, .19], [1, 0, .245]]) for (let i = 0; i < n; i++) {
+        const a = (i + rnd() * .5) / n * Math.PI * 2, m = add(root, coin, 1); m.position.set(Math.cos(a) * rad, h + rnd() * .02, Math.sin(a) * rad);
+        m.rotation.order = 'YXZ'; m.rotation.set(-Math.PI / 2 + .55 + rnd() * .7, Math.PI / 2 - a + (rnd() - .5) * .8, 0);   // 山の外へ傾いて重なる
+      }
+    } },
+  ')': { id: 200, col: [[206, 218, 230], [120, 134, 152], [226, 178, 84], [150, 84, 50]], gloss: [1, .7, .8, 0], paint: 'void main(){ float c = part < .5 ? (abs(vO.x) < .012 ? 1. : 0.) : part;',   // 武器: 石の床に突き立った剣
+    turn: true, cast: [[0, .05, 0, .06], [.03, .3, 0, .05]],
+    build(THREE, add, root) {
+      const up = up3(THREE, root); up.rotation.y = .2;
+      add(up, tube(THREE, 'z', [[-.02, .03, .01], [.06, .046, .016], [.34, .056, .018], [.36, .05, .018]]), 0);
+      add(up, tube(THREE, 'x', [[-.16, .012, .012], [-.15, .026, .026], [0, .03, .024], [.15, .026, .026], [.16, .012, .012]]), 2).position.z = .37;
+      add(up, tube(THREE, 'z', [[.38, .022, .022], [.45, .028, .028], [.52, .022, .022]]), 3);
+      add(up, tube(THREE, 'z', [[.51, .015, .015], [.53, .042, .042], [.56, .042, .042], [.58, .01, .01]]), 2);
+    } },
+};
+function up3(THREE, root) { const g = new THREE.Group(), h = new THREE.Group(); g.rotation.x = -Math.PI / 2; g.add(h); root.add(g); return h; }   // 筒の軸 z を上に向ける
+const ITEM_OF = Object.keys(ITEMS);
+function gleam(E, x, y, z, nx, ny, nz) {   // 照り返し: 燭台と手元の明かりが、面で跳ね返って目に届く分
+  let vx = E.cam.x - x, vy = E.cam.y - y, vz = E.cam.z - z; const vl = Math.hypot(vx, vy, vz) || 1; vx /= vl; vy /= vl; vz /= vl;
+  let g = Math.max(0, nx * vx + ny * vy + nz * vz) ** 24 * .5 * E.hand / (1 + .5 * vl * vl);
+  for (const l of E.ls) { const dx = l.x - x, dy = l.y - y, dz = l.z - z, d = Math.hypot(dx, dy, dz) || 1, hx = dx / d + vx, hy = dy / d + vy, hz = dz / d + vz, hl = Math.hypot(hx, hy, hz) || 1; g += Math.max(0, (nx * hx + ny * hy + nz * hz) / hl) ** 30 * l.f / (1 + .25 * d * d) * 1.5; }
+  return Math.min(1, g);
+}
+
 const NEAR = 3.6, KEEP = 3.95, MAX_NEAR = 5, W = 80, ORDER = 'KBEH';   // 立体で描く近さ、いったん立体になった敵を板に戻す遠さ、同時に立体で描く数、色番号の並び
 const FG = 128, FW = 8;   // 床の影の格子の細かさと広さ（自分の周り）
 export function create(THREE) {
@@ -555,6 +598,25 @@ export function create(THREE) {
   const take = ch => { const p = pool[ch] || (pool[ch] = []); if (p.length) return p.pop(); const m = KINDS[ch](); m.setup(THREE, scene); m.uid = Math.random(); return m; };
   const drop = m => { m.root().visible = false; m.dying = 0; m.queue.length = 0; pool[m.ch].push(m); };
   const shown = () => live.filter(m => !m.dead);
+  // アイテム: 近くにあるものだけ置く。cell -> { ch, root, col, … }
+  const ipool = {}, items = new Map();
+  const itake = ch => { const p = ipool[ch] || (ipool[ch] = []); if (p.length) return p.pop(); const D = ITEMS[ch], cut = { value: 0 }, root = new THREE.Group(), mats = {}; const add = (g, geo, part) => { const m = new THREE.Mesh(geo, mats[part] || (mats[part] = partMat(THREE, D, cut, part))); m.frustumCulled = false; g.add(m); return m; }; D.build(THREE, add, root); scene.add(root); return { ch, D, root }; };
+  const idrop = (c, o) => { o.root.visible = false; ipool[o.ch].push(o); items.delete(c); };
+  function pickItems(sprites, cam, e) {
+    const seen = new Set();
+    for (const sp of sprites) {
+      const u = sp.userData, D = ITEMS[u.ch]; if (u.cell == null || !D || u.det || u.dim) continue;
+      const x = u.cell % W + .5, z = Math.floor(u.cell / W) + .5, d = Math.hypot(x - cam.x, z - cam.z); let o = items.get(u.cell); if (o && o.ch !== u.ch) { idrop(u.cell, o); o = null; }
+      if (d > (o ? KEEP : NEAR) || (x - cam.x) * -e[8] + (z - cam.z) * -e[10] < -.6) continue;
+      if (!o) {
+        items.set(u.cell, o = itake(u.ch)); const a = (Math.imul(u.cell + 1, 2654435761) >>> 0) / 4294967296 * Math.PI * 2;   // 置かれた向きはセルで決まる（板のときの itemTurn と同じ）
+        o.root.position.set(x, 0, z); o.root.rotation.y = -a; o.root.visible = true; o.x = x; o.z = z; o.root.updateMatrixWorld(true);
+        o.cast = D.cast.map(([cx, cy, cz, w]) => ({ x: x + cx * Math.cos(a) - cz * Math.sin(a), y: cy, z: z + cx * Math.sin(a) + cz * Math.cos(a), w }));
+      }
+      const n = parseInt(u.col.slice(1), 16); o.col = [n >> 16 & 255, n >> 8 & 255, n & 255]; u.m3 = true; seen.add(u.cell);
+    }
+    for (const [c, o] of items) if (!seen.has(c)) idrop(c, o);
+  }
   const cellAt = (y, x) => live.find(m => !m.dying && m.cell === y * W + x);
   return {
     // 立体で描く敵を選び、ゲームの様子（場所・向き・眠り・体力）を伝えて動きを進める。1 匹でもいれば true
@@ -597,19 +659,20 @@ export function create(THREE) {
         m.step(t);
         if (m.dying && !m.dead && Math.hypot(m.H[0] - cam.x, m.H[2] - cam.z) < .7) m.dead = true;   // 倒れた所へ踏み込んだら、体は消して散った字だけ残す
       }
+      pickItems(sprites, cam, e);
       live = live.filter(m => { if (m.dying && m.dead && !m.bits.length) { drop(m); return false; } return true; });
-      return live.length > 0;
+      return live.length > 0 || items.size > 0;
     },
     // 当たり・攻撃・とどめ。どれも、その敵を立体で描いていれば true
     hit(y, x, at) { const m = cellAt(y, x); if (!m) return false; m.queue = m.queue.filter(q => q.name === 'bite'); m.queue.push({ at, t0: at - 120, name: 'hit' }); m.queue.sort((a, b) => a.at - b.at); return true; },
     attack(y, x, at) { const m = cellAt(y, x); if (!m) return false; m.queue.push({ at: at - 200, t0: at - m.leads * 1000, name: 'bite' }); m.queue.sort((a, b) => a.at - b.at); return true; },
     kill(y, x, at) { const m = cellAt(y, x); if (!m) return false; m.dying = now(); m.queue = [{ at, t0: at - 120, name: 'kill' }]; return true; },
-    clear() { for (const m of live) drop(m); live = []; },
+    clear() { for (const m of live) drop(m); live = []; for (const [c, o] of items) idrop(c, o); },
     busy: () => live.some(m => m.queue.length || m.bits.length || !m.dead && m.busy()),
 
     // 体を、地形と同じ入れ物の上半分に描く（読み出しは地形と一緒に 1 回で済む）。形も視点も前と同じなら描き直さない
     render({ renderer, camera, rt, C, R }) {
-      const m = camera.matrixWorld.elements, k = [...live.map(q => q.uid + ':' + q.ver + (q.dead ? 'x' : '')), C, R, rt.texture.id, m[0], m[1], m[2], m[12], m[13], m[14]].join();
+      const m = camera.matrixWorld.elements, k = [...live.map(q => q.uid + ':' + q.ver + (q.dead ? 'x' : '')), 'i', ...[...items].map(([c, o]) => c + o.ch), C, R, rt.texture.id, m[0], m[1], m[2], m[12], m[13], m[14]].join();
       fresh = k !== key; if (!fresh) return;
       key = k;
       for (const q of live) { q.root().visible = !q.dead; if (!q.dead) q.pose(); }
@@ -621,9 +684,10 @@ export function create(THREE) {
       const t = now() / 1000, all = lights.map(([x, y, z, w]) => ({ x, y, z, f: w * (1 + .55 * (.6 * Math.sin(t * 11.1 + x * 3 + z * 7) + .4 * Math.sin(t * 27 + x * 5))) }));
       E = { time: t, cam: cam.position, flash: 0, ls: [], hand: 1 - .13 * (.5 + .5 * (.6 * Math.sin(t * 9.3) + .4 * Math.sin(t * 21.7 + 1.3))) };
       for (const m of live) { const [px, pz] = m.pos(); m.E = { ...E, flash: m.flash, hand: E.hand * m.hand, ls: all.map(l => ({ ...l, d: Math.hypot(l.x - px, l.z - pz) })).filter(l => l.d < 5).sort((a, b) => a.d - b.d).slice(0, 6) }; }
+      for (const o of items.values()) o.E = { ...E, hand: E.hand * 2.2, ls: all.map(l => ({ ...l, d: Math.hypot(l.x - o.x, l.z - o.z) })).filter(l => l.d < 5).sort((a, b) => a.d - b.d).slice(0, 6) };
       if (!fresh && occ.length === C * R) return occ;
       if (occ.length !== C * R) occ = new Float32Array(C * R); else occ.fill(0);
-      const list = shown(); if (!list.length) return occ;
+      const list = [...shown(), ...[...items.values()].map(o => ({ E: o.E, casters: () => o.cast }))]; if (!list.length) return occ;
       floorS.fill(0);
       const o = cam.position, x0 = o.x - FW / 2, z0 = o.z - FW / 2, u = FG / FW;
       const disc = (x, z, r, v) => {
@@ -652,7 +716,8 @@ export function create(THREE) {
     cells({ camera: cam, C, R, tcw, tch, tbuf, put }) {
       const B = C * R * 4, list = shown();
       if (mine.length !== C * R) mine = new Uint8Array(C * R); else mine.fill(0);
-      if (!list.length) return mine;
+      if (!list.length && !items.size) return mine;
+      const near = {}; for (const o of items.values()) (near[o.ch] || (near[o.ch] = [])).push(o);
       const e = cam.matrixWorld.elements, o = cam.position, thv = Math.tan(cam.fov * Math.PI / 360), by = {};
       for (const m of list) (by[m.ch] || (by[m.ch] = [])).push(m);
       for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) {
@@ -664,7 +729,15 @@ export function create(THREE) {
         const l = Math.sqrt(nx * nx + ny * ny + nz * nz); nx /= l; ny /= l; nz /= l;
         const kx = ((x + .5) / C * 2 - 1) * thv * cam.aspect * d, ky = (1 - (y + .5) / R * 2) * thv * d;
         const px = o.x + e[0] * kx + e[4] * ky - e[8] * d, py = o.y + e[1] * kx + e[5] * ky - e[9] * d, pz = o.z + e[2] * kx + e[6] * ky - e[10] * d;
-        const c = tbuf[i + 2], same = by[c > 223 ? ORDER[(255 - c) >> 3] : 'S']; if (!same) continue;
+        const c = tbuf[i + 2];
+        if (c > 191 && c < 224) {   // アイテム
+          const os = near[ITEM_OF[(c - 192) >> 2]]; if (!os) continue;
+          let o = os[0]; if (os.length > 1) { let bd = 1e9; for (const q of os) { const dd = (q.x - px) ** 2 + (q.z - pz) ** 2; if (dd < bd) { bd = dd; o = q; } } }
+          const n = c & 3, D = o.D, col = shade(o.E, px, py, pz, nx, ny, nz, D.col[n] || o.col, D.thin && D.thin.includes(n)), g = D.gloss[n] ? D.gloss[n] * gleam(o.E, px, py, pz, nx, ny, nz) : 0;
+          put(o.ch + '!', (x + .5) * tcw, (y + .54) * tch, num([mix(col[0], 255, g), mix(col[1], 246, g), mix(col[2], 220, g)]));
+          mine[y * C + x] = 1; tbuf[j + 3] = a; continue;
+        }
+        const same = by[c > 223 ? ORDER[(255 - c) >> 3] : 'S']; if (!same) continue;
         let m = same[0]; if (same.length > 1) { let bd = 1e9; for (const q of same) { const p = q.pos(), dd = (p[0] - px) ** 2 + (p[1] - pz) ** 2; if (dd < bd) { bd = dd; m = q; } } }   // 同じ種類が並ぶときは、近いほうの体
         const col = shade(m.E, px, py, pz, nx, ny, nz, m.color(c), m.clear(c));
         put((col[3] < .2 ? m.ch.toLowerCase() : m.ch) + '!', (x + .5) * tcw, (y + .54) * tch, num(col));
