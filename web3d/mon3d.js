@@ -553,28 +553,29 @@ KINDS.H = () => walker({
 // ---------------------------------------------------------------------------
 const ITEMS = {
   '!': { id: 192, col: [null, [150, 176, 196], [176, 122, 74]], gloss: [.9, 1, 0], thin: [0, 1], paint: 'void main(){ float c = part < .5 ? (vO.z > .215 ? 1. : 0.) : part;',   // 薬: 丸い瓶・首・栓
-    cast: [[0, .14, 0, .13]],
+    cast: [[0, .1, 0, .15], [0, .05, .2, .06]],   // 横倒しの瓶。胴と口の縁が床に着く
     build(THREE, add, root) {
-      const up = up3(THREE, root);
+      const up = new THREE.Group(); up.position.set(0, .17, -.12); up.rotation.x = .3; root.add(up);
       add(up, tube(THREE, 'z', [[0, .01, .01], [.004, .1, .1], [.03, .145, .145], [.09, .178, .178], [.15, .172, .172], [.21, .13, .13], [.25, .075, .075], [.28, .05, .05]]), 0);
       add(up, tube(THREE, 'z', [[.27, .046, .046], [.37, .046, .046], [.375, .07, .07], [.4, .07, .07], [.405, .04, .04]]), 1);
       add(up, tube(THREE, 'z', [[.395, .038, .038], [.45, .044, .044], [.455, .005, .005]]), 2);
     } },
   '*': { id: 196, col: [[246, 196, 70], [172, 112, 30]], gloss: [1, .3], paint: 'void main(){ float c = part < .5 ? 1. : abs(vM.z) > .6 ? 0. : 1.;',   // 金貨: 円い金貨が積もった山
-    cast: [[0, .08, 0, .16]],
+    cast: [[0, .06, 0, .18]],
     build(THREE, add, root) {
-      root.scale.setScalar(.78); const up = up3(THREE, root), coin = tube(THREE, 'z', [[-.014, .004, .004], [-.013, .062, .062], [.013, .062, .062], [.014, .004, .004]]);
-      add(up, tube(THREE, 'z', [[0, .27, .27], [.07, .2, .2], [.16, .1, .1], [.22, .02, .02]]), 0);
+      const up = up3(THREE, root), coin = tube(THREE, 'z', [[-.014, .004, .004], [-.013, .062, .062], [.013, .062, .062], [.014, .004, .004]]);
+      add(up, tube(THREE, 'z', [[0, .25, .25], [.05, .17, .17], [.1, .08, .08], [.13, .02, .02]]), 0);
       let q = 7; const rnd = () => (q = q * 16807 % 2147483647) / 2147483647;
-      for (const [n, rad, h] of [[13, .27, .02], [11, .215, .07], [8, .15, .13], [5, .085, .19], [1, 0, .245]]) for (let i = 0; i < n; i++) {
+      for (const [n, rad, h] of [[12, .25, .02], [9, .18, .055], [6, .1, .095], [1, 0, .14]]) for (let i = 0; i < n; i++) {
         const a = (i + rnd() * .5) / n * Math.PI * 2, m = add(root, coin, 1); m.position.set(Math.cos(a) * rad, h + rnd() * .02, Math.sin(a) * rad);
-        m.rotation.order = 'YXZ'; m.rotation.set(-Math.PI / 2 + .55 + rnd() * .7, Math.PI / 2 - a + (rnd() - .5) * .8, 0);   // 山の外へ傾いて重なる
+        m.rotation.order = 'YXZ'; m.rotation.set(-Math.PI / 2 + .2 + rnd() * .6, Math.PI / 2 - a + (rnd() - .5) * .8, 0);   // 山の外へ傾いて重なる
       }
+      for (const [x, z] of [[.36, .1], [-.3, .24], [.12, -.37]]) { const m = add(root, coin, 1); m.position.set(x, .014, z); m.rotation.x = -Math.PI / 2; }   // こぼれた金貨
     } },
-  ')': { id: 200, col: [[206, 218, 230], [120, 134, 152], [226, 178, 84], [150, 84, 50]], gloss: [1, .7, .8, 0], paint: 'void main(){ float c = part < .5 ? (abs(vO.x) < .012 ? 1. : 0.) : part;',   // 武器: 石の床に突き立った剣
-    turn: true, cast: [[0, .05, 0, .06], [.03, .3, 0, .05]],
+  ')': { id: 200, col: [[206, 218, 230], [120, 134, 152], [226, 178, 84], [150, 84, 50]], gloss: [1, .7, .8, 0], paint: 'void main(){ float c = part < .5 ? (abs(vO.x) < .012 ? 1. : 0.) : part;',   // 武器: 床に落ちた剣
+    cast: [[0, .03, -.2, .05], [0, .03, 0, .05], [0, .03, .14, .1]],
     build(THREE, add, root) {
-      const up = up3(THREE, root); up.rotation.y = .2;
+      const up = new THREE.Group(); up.position.set(0, .025, -.3); up.rotation.order = 'YXZ'; up.rotation.set(-.2, 0, -.5); root.add(up);   // 鍔の片側が床に着き、柄が少し浮いて、刃の面がこちらを向く
       add(up, tube(THREE, 'z', [[-.02, .03, .01], [.06, .046, .016], [.34, .056, .018], [.36, .05, .018]]), 0);
       add(up, tube(THREE, 'x', [[-.16, .012, .012], [-.15, .026, .026], [0, .03, .024], [.15, .026, .026], [.16, .012, .012]]), 2).position.z = .37;
       add(up, tube(THREE, 'z', [[.38, .022, .022], [.45, .028, .028], [.52, .022, .022]]), 3);
@@ -582,6 +583,7 @@ const ITEMS = {
     } },
 };
 function up3(THREE, root) { const g = new THREE.Group(), h = new THREE.Group(); g.rotation.x = -Math.PI / 2; g.add(h); root.add(g); return h; }   // 筒の軸 z を上に向ける
+const ISIZE = .65, IFAR = 9, IMAX = 12;   // 床のアイテムの大きさ・立体で描く遠さと数（遠くで板に戻すと、急に大きく立って見える）
 const ITEM_OF = Object.keys(ITEMS);
 function gleam(E, x, y, z, nx, ny, nz) {   // 照り返し: 燭台と手元の明かりが、面で跳ね返って目に届く分
   let vx = E.cam.x - x, vy = E.cam.y - y, vz = E.cam.z - z; const vl = Math.hypot(vx, vy, vz) || 1; vx /= vl; vy /= vl; vz /= vl;
@@ -599,20 +601,23 @@ export function create(THREE) {
   const drop = m => { m.root().visible = false; m.dying = 0; m.queue.length = 0; pool[m.ch].push(m); };
   const shown = () => live.filter(m => !m.dead);
   // アイテム: 近くにあるものだけ置く。cell -> { ch, root, col, … }
-  const ipool = {}, items = new Map();
-  const itake = ch => { const p = ipool[ch] || (ipool[ch] = []); if (p.length) return p.pop(); const D = ITEMS[ch], cut = { value: 0 }, root = new THREE.Group(), mats = {}; const add = (g, geo, part) => { const m = new THREE.Mesh(geo, mats[part] || (mats[part] = partMat(THREE, D, cut, part))); m.frustumCulled = false; g.add(m); return m; }; D.build(THREE, add, root); scene.add(root); return { ch, D, root }; };
+  const ipool = {}, items = new Map(), turned = new Map();   // turned: 初めて見たときに決めた向き（その階の間は変えない）
+  const itake = ch => { const p = ipool[ch] || (ipool[ch] = []); if (p.length) return p.pop(); const D = ITEMS[ch], cut = { value: 0 }, root = new THREE.Group(), mats = {}; const add = (g, geo, part) => { const m = new THREE.Mesh(geo, mats[part] || (mats[part] = partMat(THREE, D, cut, part))); m.frustumCulled = false; g.add(m); return m; }; D.build(THREE, add, root); root.scale.setScalar(ISIZE); scene.add(root); return { ch, D, root }; };
   const idrop = (c, o) => { o.root.visible = false; ipool[o.ch].push(o); items.delete(c); };
   function pickItems(sprites, cam, e) {
-    const seen = new Set();
-    for (const sp of sprites) {
+    const seen = new Set(), dist = sp => Math.hypot(sp.userData.cell % W + .5 - cam.x, Math.floor(sp.userData.cell / W) + .5 - cam.z);
+    let list = sprites.filter(sp => ITEMS[sp.userData.ch] && sp.userData.cell != null); if (list.length > IMAX) list = list.sort((a, b) => dist(a) - dist(b)).slice(0, IMAX);
+    for (const sp of list) {
       const u = sp.userData, D = ITEMS[u.ch]; if (u.cell == null || !D || u.det || u.dim) continue;
       const x = u.cell % W + .5, z = Math.floor(u.cell / W) + .5, d = Math.hypot(x - cam.x, z - cam.z); let o = items.get(u.cell); if (o && o.ch !== u.ch) { idrop(u.cell, o); o = null; }
-      if (d > (o ? KEEP : NEAR) || (x - cam.x) * -e[8] + (z - cam.z) * -e[10] < -.6) continue;
+      if (d > IFAR || (x - cam.x) * -e[8] + (z - cam.z) * -e[10] < -.6) continue;
       if (!o) {
-        items.set(u.cell, o = itake(u.ch)); const a = (Math.imul(u.cell + 1, 2654435761) >>> 0) / 4294967296 * Math.PI * 2;   // 置かれた向きはセルで決まる（板のときの itemTurn と同じ）
+        items.set(u.cell, o = itake(u.ch)); let a = turned.get(u.cell);
+        if (a == null) { const q = (Math.imul(u.cell + 1, 2654435761) >>> 0) / 4294967296; turned.set(u.cell, a = Math.atan2(z - cam.z, x - cam.x) + Math.PI + (q - .5) * 1.3); }   // 長い物は、初めて見た所から横向きに近く見えるように置く（真っすぐ奥を向くと形が読めない）
         o.root.position.set(x, 0, z); o.root.rotation.y = -a; o.root.visible = true; o.x = x; o.z = z; o.root.updateMatrixWorld(true);
-        o.cast = D.cast.map(([cx, cy, cz, w]) => ({ x: x + cx * Math.cos(a) - cz * Math.sin(a), y: cy, z: z + cx * Math.sin(a) + cz * Math.cos(a), w }));
+        o.cast = D.cast.map(([cx, cy, cz, w]) => ({ x: x + (cx * Math.cos(a) - cz * Math.sin(a)) * ISIZE, y: cy * ISIZE, z: z + (cx * Math.sin(a) + cz * Math.cos(a)) * ISIZE, w: w * ISIZE }));
       }
+      const k = ISIZE * (1 + .5 * sm(1.3, 3.5, d)); if (o.k !== k) { o.k = k; o.root.scale.setScalar(k); o.root.updateMatrixWorld(true); }   // 遠いほど少しだけ大きめに（升目の粗さで消えないように）
       const n = parseInt(u.col.slice(1), 16); o.col = [n >> 16 & 255, n >> 8 & 255, n & 255]; u.m3 = true; seen.add(u.cell);
     }
     for (const [c, o] of items) if (!seen.has(c)) idrop(c, o);
@@ -667,7 +672,7 @@ export function create(THREE) {
     hit(y, x, at) { const m = cellAt(y, x); if (!m) return false; m.queue = m.queue.filter(q => q.name === 'bite'); m.queue.push({ at, t0: at - 120, name: 'hit' }); m.queue.sort((a, b) => a.at - b.at); return true; },
     attack(y, x, at) { const m = cellAt(y, x); if (!m) return false; m.queue.push({ at: at - 200, t0: at - m.leads * 1000, name: 'bite' }); m.queue.sort((a, b) => a.at - b.at); return true; },
     kill(y, x, at) { const m = cellAt(y, x); if (!m) return false; m.dying = now(); m.queue = [{ at, t0: at - 120, name: 'kill' }]; return true; },
-    clear() { for (const m of live) drop(m); live = []; for (const [c, o] of items) idrop(c, o); },
+    clear() { for (const m of live) drop(m); live = []; for (const [c, o] of items) idrop(c, o); turned.clear(); },
     busy: () => live.some(m => m.queue.length || m.bits.length || !m.dead && m.busy()),
 
     // 体を、地形と同じ入れ物の上半分に描く（読み出しは地形と一緒に 1 回で済む）。形も視点も前と同じなら描き直さない
@@ -717,7 +722,8 @@ export function create(THREE) {
       const B = C * R * 4, list = shown();
       if (mine.length !== C * R) mine = new Uint8Array(C * R); else mine.fill(0);
       if (!list.length && !items.size) return mine;
-      const near = {}; for (const o of items.values()) (near[o.ch] || (near[o.ch] = [])).push(o);
+      const near = {}; for (const o of items.values()) o.n = 0;
+      for (const o of items.values()) (near[o.ch] || (near[o.ch] = [])).push(o);
       const e = cam.matrixWorld.elements, o = cam.position, thv = Math.tan(cam.fov * Math.PI / 360), by = {};
       for (const m of list) (by[m.ch] || (by[m.ch] = [])).push(m);
       for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) {
@@ -733,7 +739,7 @@ export function create(THREE) {
         if (c > 191 && c < 224) {   // アイテム
           const os = near[ITEM_OF[(c - 192) >> 2]]; if (!os) continue;
           let o = os[0]; if (os.length > 1) { let bd = 1e9; for (const q of os) { const dd = (q.x - px) ** 2 + (q.z - pz) ** 2; if (dd < bd) { bd = dd; o = q; } } }
-          const n = c & 3, D = o.D, col = shade(o.E, px, py, pz, nx, ny, nz, D.col[n] || o.col, D.thin && D.thin.includes(n)), g = D.gloss[n] ? D.gloss[n] * gleam(o.E, px, py, pz, nx, ny, nz) : 0;
+          o.n++; const n = c & 3, D = o.D, col = shade(o.E, px, py + .14, pz, nx, ny, nz, D.col[n] || o.col, D.thin && D.thin.includes(n)), g = D.gloss[n] ? D.gloss[n] * gleam(o.E, px, py, pz, nx, ny, nz) : 0;
           put(o.ch + '!', (x + .5) * tcw, (y + .54) * tch, num([mix(col[0], 255, g), mix(col[1], 246, g), mix(col[2], 220, g)]));
           mine[y * C + x] = 1; tbuf[j + 3] = a; continue;
         }
@@ -766,6 +772,7 @@ export function create(THREE) {
         const sz = Math.max(tch, p.u * size); ctx.font = `700 ${font(sz)}px "BIZ UDGothic", monospace`;
         ctx.fillStyle = '#000'; ctx.fillRect(p.x - sz * .24, p.y - sz * .4, sz * .48, sz * .8); ctx.fillStyle = col; ctx.fillText(t, p.x, p.y);
       };
+      for (const o of items.values()) if (o.n < 4) { const q = shade(o.E, o.x, .3, o.z, 0, 1, 0, o.D.col[0] || o.col), h = v => Math.min(255, v * 1.3 | 0); mark(o.x, .05, o.z, o.ch, `rgb(${h(q[0])},${h(q[1])},${h(q[2])})`, .1, null, true); }   // 遠くて形にならないときは、字を 1 つだけ
       for (const m of shown().sort((a, b) => Math.hypot(b.H[0] - o.x, b.H[2] - o.z) - Math.hypot(a.H[0] - o.x, a.H[2] - o.z))) m.marks(mark, proj, ctx, font);
     },
   };
