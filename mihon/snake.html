@@ -17,9 +17,9 @@ button{touch-action:manipulation}
 button{font:inherit;font-size:14px;color:#c8ccd1;background:#1c2228;border:1px solid #333b44;border-radius:6px;padding:7px 12px;cursor:pointer}
 button.on{color:#0b0d0f;background:#f0c652;border-color:#f0c652}
 </style></head><body>
-<div id="box"><canvas id="v3"></canvas><div id="ms"></div><div id="lab"><span id="l1">ケストレル</span><span id="l3">バット</span><span id="l2">スネーク</span></div></div>
+<div id="box"><canvas id="v3"></canvas><div id="ms"></div><div id="lab"><span id="l1">ケストレル</span><span id="l3">バット</span><span id="l4">エミュー</span><span id="l2">スネーク</span></div></div>
 <div id="ui">
-<div>敵 <button data-w="K">ケストレル</button><button data-w="B">バット</button><button data-w="S">スネーク</button><button data-w="all">3匹</button><button id="bd"></button></div>
+<div>敵 <button data-w="K">ケストレル</button><button data-w="B">バット</button><button data-w="E">エミュー</button><button data-w="S">スネーク</button><button data-w="all">4匹</button><button id="bd"></button></div>
 <div>動き <button data-a="auto">おまかせ</button><button data-a="idle">身構える</button><button data-a="crawl">動き回る</button><button data-a="bite">襲う</button><button data-a="hit">斬る</button><button data-a="kill">倒す</button><button data-a="sleep">眠る</button></div>
 <div><button id="near">近く</button><button id="far">遠く</button><button id="rs">向きを戻す</button></div>
 <div>横になぞる＝回り込む</div>
@@ -3188,7 +3188,7 @@ function cells(c) {
     if (ny < 0) { const ox = nx; nx = (1 - Math.abs(nz)) * (nx >= 0 ? 1 : -1); nz = (1 - Math.abs(ox)) * (nz >= 0 ? 1 : -1); }
     const l = Math.sqrt(nx * nx + ny * ny + nz * nz); nx /= l; ny /= l; nz /= l;
     const kx = ((x + .5) / C * 2 - 1) * thv * cam.aspect * d, ky = (1 - (y + .5) / R * 2) * thv * d;
-    const m = tbuf[i + 2], bird = m > 239 ? FLY[m > 247 ? 0 : 1] : null, col = shade(bird ? bird.E : E, o.x + e[0] * kx + e[4] * ky - e[8] * d, o.y + e[1] * kx + e[5] * ky - e[9] * d, o.z + e[2] * kx + e[6] * ky - e[10] * d, nx, ny, nz, bird ? bird.col[m - bird.id] : skin((m >> 2) / 55 * 3.4, ((m & 3) + .5) / 2 - 1), bird && bird.thin.includes(m - bird.id));
+    const m = tbuf[i + 2], bird = m > 231 ? FLY[(255 - m) >> 3] : null, col = shade(bird ? bird.E : E, o.x + e[0] * kx + e[4] * ky - e[8] * d, o.y + e[1] * kx + e[5] * ky - e[9] * d, o.z + e[2] * kx + e[6] * ky - e[10] * d, nx, ny, nz, bird ? bird.col[m - bird.id] : skin((m >> 2) / 55 * 3.4, ((m & 3) + .5) / 2 - 1), bird && bird.thin.includes(m - bird.id));
     put(bird ? (col[3] < .2 ? bird.ch.toLowerCase() : bird.ch) + '!' : col[3] < .2 ? 's!' : 'S!', (x + .5) * tcw, (y + .54) * tch, num(col));
     mine[y * C + x] = 1; tbuf[j + 3] = a;
   }
@@ -3295,13 +3295,7 @@ function kSim(tn, dt) {
 
 function kSetup(THREE, scene) {
   const cut = { value: 0 };
-  const mat = part => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { part: { value: part }, cut },
-    vertexShader: `varying vec3 vN, vO, vM; varying float vD; void main(){ vO=position; vM=normal; vN=mat3(modelMatrix)*normal; vec4 m=viewMatrix*modelMatrix*vec4(position,1.); vD=-m.z; gl_Position=projectionMatrix*m; }`,
-    // 青の上のほうを飛ぶ敵の色番号にする（ケストレル 248〜、バット 240〜。蛇は 223 まで）
-    fragmentShader: `uniform float part, cut; varying vec3 vN, vO, vM; varying float vD;
-      float h(vec3 p){ return fract(sin(dot(floor(p*22.), vec3(12.9,78.2,37.7)))*43758.5); }
-      ${D.paint}
-        vec3 n=normalize(vN); n/=abs(n.x)+abs(n.y)+abs(n.z); vec2 e=n.y>=0.?n.xz:(1.-abs(n.zx))*vec2(n.x>=0.?1.:-1.,n.z>=0.?1.:-1.); gl_FragColor=vec4(e*.5+.5,(${D.id.toFixed(1)}+c)/255.,clamp(vD/16.,1./255.,1.)); }` });
+  const mat = part => partMat(THREE, D, cut, part);
   const add = (p, g, part) => { const m = new THREE.Mesh(g, mat(part)); m.frustumCulled = false; p.add(m); return m; }, grp = p => { const g = new THREE.Group(); p.add(g); return g; };
   KG = { ...D.build(THREE, add, grp, scene), cut, v: new THREE.Vector3() };
 }
@@ -3328,6 +3322,15 @@ function kMarks(mark, proj, ctx, font) {
 }
 const api = { k, bits: kb, H: KH, ch: D.ch, id: D.id, col: KCOL, thin: D.thin || [], hand: D.hand, E: null, act: kAct, busy: kBusy, step: kStep, setup: kSetup, pose: kPose, casters: kCasters, marks: kMarks, on, hid: () => S.far || S.flat || !on() || k.dead, root: () => KG.root };
 return api;
+}
+function partMat(THREE, D, cut, part) {   // 部品の材質: 向き・色番号・奥行きを書く
+  return new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { part: { value: part }, cut },
+    vertexShader: `varying vec3 vN, vO, vM; varying float vD; void main(){ vO=position; vM=normal; vN=mat3(modelMatrix)*normal; vec4 m=viewMatrix*modelMatrix*vec4(position,1.); vD=-m.z; gl_Position=projectionMatrix*m; }`,
+    // 青の上のほうを飛ぶ敵の色番号にする（ケストレル 248〜、バット 240〜、エミュー 232〜。蛇は 223 まで）
+    fragmentShader: `uniform float part, cut; varying vec3 vN, vO, vM; varying float vD;
+      float h(vec3 p){ return fract(sin(dot(floor(p*22.), vec3(12.9,78.2,37.7)))*43758.5); }
+      ${D.paint}
+        vec3 n=normalize(vN); n/=abs(n.x)+abs(n.y)+abs(n.z); vec2 e=n.y>=0.?n.xz:(1.-abs(n.zx))*vec2(n.x>=0.?1.:-1.,n.z>=0.?1.:-1.); gl_FragColor=vec4(e*.5+.5,(${D.id.toFixed(1)}+c)/255.,clamp(vD/16.,1./255.,1.)); }` });
 }
 function tube(THREE, axis, rings) {   // rings: [軸の位置, 幅, 厚み, 前後または上下のずれ]
   const M = 12, pos = [], nor = [], idx = [];
@@ -3388,6 +3391,121 @@ const BATF = flyer({ ch: 'B', id: 240, home: [27.45, .56, 6.3], pitch: .95, hz: 
     return { root, head, tail, wings };
   } });
 const FLY = [KES, BATF];
+// 歩く敵（エミュー）: 脚は足先の位置から関節の角度を決める。着いている足は床の上で滑らない（進んだ距離で歩調を進める）
+function walker(D) {
+const H = D.home, REST = { bh: .43, bp: .05, a1: 1.05, a2: 1.8, ah: .02, hy: 0, roll: 0, shut: 0 };
+const SIDE = .85;   // 立つときは体を斜めに構え、顔だけ相手に向ける（真正面だと細くて形が読めない）
+const k = { x: H[0], y: 0, z: H[2], yaw: 0, ph: 0, run: 0, ...REST, flash: 0, cut: 0, act: 'idle', t0: 0, ver: 0, tick: 0, slow: false, still: false, dead: false };
+const kb = []; let G = null, last = 0;
+const on = () => S.on[D.ch];
+function wAct(name) {
+  if (k.dead || k.act === 'kill') { Object.assign(k, REST, { x: H[0], z: H[2], bh: .2, dead: false, cut: 0, run: 0 }); kb.length = 0; if (name === 'kill') name = 'idle'; }
+  k.act = name; k.t0 = now(); k.did = false; k.slow = k.still = false;
+}
+function bitsOut(n, vel, y) { for (let j = 0; j < n; j++) kb.push({ x: k.x + (Math.random() - .5) * .45 - (k.act === 'kill' ? Math.sin(k.roll) * .3 * Math.cos(k.yaw) : 0), y: Math.max(.03, y + (Math.random() - .4) * .25), z: k.z + (Math.random() - .5) * .35, vx: (Math.random() - .5) * vel, vy: Math.random() * vel * .8, vz: (Math.random() - .5) * vel, age: 0, land: 0, col: D.col[[0, 1, 0, 7, 2][j % 5]], ch: D.ch, fl: api }); }
+function wStep(t1) {
+  if (S.pause || k.still && !kb.length) { last = t1; return; }
+  if (k.slow) {   // 休み: 鳥らしく、首をカクッと向ける（向きが変わったときだけ形を計算する）
+    last = t1; const rest = t1 - (S.actAt || 0) > 4200, hy = -SIDE + (rest ? 0 : [0, .6, .6, 0, -.4, 0][Math.floor(t1 / 650) % 6]);
+    if (hy !== k.hy) { k.hy = hy; k.ah = hy !== -SIDE ? .16 : .02; k.ver++; } return;
+  }
+  let q = Math.min(.4, (t1 - last) / 1000 || 0); last = t1;
+  do { sim(t1 - q * 1000, Math.min(.02, q)); q -= .02; } while (q > 0);
+  k.ver++;
+}
+function sim(tn, dt) {
+  const F = [S.focus[0], 9.1], t = (tn - k.t0) / 1000; let yaw = Math.atan2(F[0] - k.x, F[1] - k.z), P = [H[0], H[2]], vmax = 1.6, ka = 9, T = { ...REST }; const pose3 = k.act === 'idle' || k.act === 'sleep' || k.act === 'hit'; if (pose3) { yaw += SIDE; if (k.act === 'idle') T.hy = -SIDE; }
+  if (k.act === 'crawl') {   // 走り回る
+    const N = 4.2, w = Math.min(1, (t + .12) / N) * Math.PI * 2;
+    if (t < N) { P = [H[0] + 1.2 - 1.2 * Math.cos(w), H[2] + .15 + .95 * Math.sin(w)]; vmax = 2.6; Object.assign(T, { bp: -.06, a1: .75, a2: 1.45, roll: -.16 }); } else wAct('idle');
+  } else if (k.act === 'bite') {   // 駆け寄り、首を引いてから、つつく（2回）
+    const g = [mix(H[0], F[0], .36), mix(H[2], F[1], .36)];
+    if (t < 1.75) { P = g; vmax = 2.6; const c = t < .45 ? 0 : (t - .45) % .6; if (t >= .45) { if (c < .26) Object.assign(T, { a1: 1.75, a2: 2.0, ah: .1, bp: .16 }); else if (c < .44) { Object.assign(T, { a1: .35, a2: .1, ah: -.35, bp: -.2 }); ka = 30; } } }
+    else if (t > 2.6) wAct('idle');
+  } else if (k.act === 'hit') {
+    if (!k.did && t > .12) { k.did = true; k.flash = 1; bitsOut(16, 1.9, .45); }
+    if (t > .12 && t < .55) { P = [H[0] - .1, H[2] - .35]; Object.assign(T, { a1: 1.9, a2: 2.5, ah: .7, hy: .6, roll: .22, bp: .25 }); ka = 18; }
+    if (t > 1.1) wAct('idle');
+  } else if (k.act === 'kill') {   // 膝から崩れて横に倒れる
+    if (!k.did && t > .12) { k.did = true; k.flash = 1; bitsOut(20, 2, .45); }
+    if (t > .12) {
+      P = null; ka = t < .45 ? 8 : 6; Object.assign(T, t < .45 ? { bh: .3, a1: 1.6, a2: 2.2, ah: .6 } : { bh: .3, roll: 1.45, a1: .5, a2: .3, ah: -.2 });
+      if (t > 1.3) { const c = sm(1.3, 2.1, t); if (c > k.cut) bitsOut(Math.round((c - k.cut) * 100 + Math.random() * .8), .5, .1); k.cut = c; if (c >= 1) k.dead = true; }
+    }
+  } else if (k.act === 'sleep') { Object.assign(T, { bh: .16, bp: .02, a1: 2.0, a2: .1, ah: -.45, shut: 1 }); ka = 3.2; }
+  let sp = 0;
+  if (P) {
+    const dx = P[0] - k.x, dz = P[1] - k.z, d = Math.hypot(dx, dz), m = Math.min(d * (1 - Math.exp(-9 * dt)), vmax * dt);
+    if (d > .004) { k.x += dx / d * m; k.z += dz / d * m; sp = m / dt; if (k.act === 'crawl') yaw = Math.atan2(dx, dz); }
+    const f = Math.cos(k.yaw) * dz + Math.sin(k.yaw) * dx; k.ph += (f < 0 ? -1 : 1) * m / D.stride / D.scale * Math.PI * 2;
+  }
+  k.run = toward(k.run, Math.min(1, sp / .5), 1 - Math.exp(-14 * dt)); const g = 1 - Math.exp(-ka * dt);
+  if (k.act !== 'kill') k.yaw += angDiff(yaw, k.yaw) * (1 - Math.exp(-9 * dt));
+  for (const q in REST) k[q] = toward(k[q], T[q], q === 'shut' ? g * .5 : g);
+  k.flash = Math.max(0, k.flash - dt * 6); fall(kb, dt);
+  if (k.act === 'idle' && t > 1.6 && !kb.length && k.run < .02) { Object.assign(k, REST, { slow: true, hy: -SIDE, run: 0, flash: 0, x: H[0], z: H[2], yaw: Math.atan2(F[0] - H[0], F[1] - H[2]) + SIDE }); }
+  if (k.act === 'sleep' && k.shut > .985 && !kb.length || k.dead && !kb.length) k.still = true;
+}
+function setup(THREE, scene) {
+  const cut = { value: 0 }, mats = {}, mat = p => mats[p] || (mats[p] = partMat(THREE, D, cut, p));
+  const add = (p, g, part) => { const m = new THREE.Mesh(g, mat(part)); m.frustumCulled = false; p.add(m); return m; }, grp = p => { const g = new THREE.Group(); p.add(g); return g; };
+  G = { ...D.build(THREE, add, grp, scene), cut, v: new THREE.Vector3() };
+}
+function pose() {
+  const { root, body, n1, n2, head, legs } = G, two = Math.cos(k.ph * 2), bh = k.bh + .018 * k.run * two;
+  root.position.set(k.x, Math.sin(Math.min(1.5, Math.abs(k.roll))) * (k.act === 'kill' ? .13 : 0), k.z); root.rotation.set(0, k.yaw, k.roll);
+  body.position.set(0, bh, 0); body.rotation.x = -k.bp;
+  const nod = .13 * k.run * Math.sin(k.ph * 2); n1.rotation.x = -(k.a1 - nod - k.bp); n2.rotation.x = -(k.a2 - k.a1 + nod * 2); head.rotation.set(-(k.ah - k.a2 - nod), k.hy, 0);
+  legs.forEach((l, i) => {
+    const q = ((k.ph / Math.PI / 2 + i / 2) % 1 + 1) % 1, a = D.stride / 4, sit = sm(.36, .2, k.bh);   // 前半は床に着いて後ろへ、後半は上げて前へ
+    const fz = k.run * (q < .5 ? a - q * 4 * a : -a + (q - .5) * 4 * a) + sit * .05, fy = .035 + k.run * (q < .5 ? 0 : .13 * Math.sin((q - .5) * Math.PI * 2));
+    const hy = bh - .05, hz = -.01, dy = fy - hy, dz = fz - hz, L = Math.min(D.leg[0] + D.leg[1] - .002, Math.max(Math.abs(D.leg[0] - D.leg[1]) + .01, Math.hypot(dy, dz))), f = Math.atan2(dy, dz);
+    const u = f - Math.acos(Math.max(-1, Math.min(1, (D.leg[0] ** 2 + L * L - D.leg[1] ** 2) / (2 * D.leg[0] * L)))), jy = hy + D.leg[0] * Math.sin(u), jz = hz + D.leg[0] * Math.cos(u);
+    l.up.position.set(l.x, hy, hz); l.up.rotation.x = -u; l.lo.position.set(l.x, jy, jz); l.lo.rotation.x = -Math.atan2(fy - jy, fz - jz);
+    l.foot.position.set(l.x, fy, fz); l.foot.rotation.x = q < .5 ? 0 : k.run * .9 * Math.sin((q - .5) * Math.PI * 2);
+  });
+  G.cut.value = k.cut * 1.01; root.updateMatrixWorld(true);
+}
+const at = (g, x, y, z) => G.v.set(x, y, z).applyMatrix4(g.matrixWorld);
+function casters() {
+  const o = [], p = (g, z, w) => { const v = at(g, 0, 0, z); o.push({ x: v.x, y: v.y, z: v.z, w }); };
+  p(G.body, -.13, .13); p(G.body, .08, .13); p(G.n2, .05, .05); p(G.head, .02, .06); for (const l of G.legs) p(l.foot, .02, .05); return o;
+}
+function marks(mark, proj, ctx, font) {
+  if (k.dead || k.cut > .02) return;
+  const v = at(G.head, 0, 0, 0), c = [v.x, v.y, v.z], zz = k.shut > .6;
+  for (const s of [-1, 1]) { const e = at(G.head, s * D.eye[0], D.eye[1], D.eye[2]); mark(e.x, e.y, e.z, zz ? '-' : '*', zz ? '#a08890' : '#ffe08a', D.eye[3], [e.x - c[0], e.y - c[1], e.z - c[2]]); }
+  if (k.shut > .8) { const p = proj(c[0], c[1] + .24, c[2]); if (p) { const z = p.u * .09; ctx.fillStyle = '#6cc6d6'; ctx.font = `700 ${font(z)}px "BIZ UDGothic", monospace`; ctx.fillText('z', p.x, p.y + z * .6); ctx.font = `700 ${font(z * 1.4)}px "BIZ UDGothic", monospace`; ctx.fillText('Z', p.x + z * .8, p.y - z * .4); } }
+}
+const api = { k, bits: kb, H: [H[0], .5, H[2]], ch: D.ch, id: D.id, col: D.col, thin: [], hand: D.hand, E: null, act: wAct, busy: () => on() && !(S.far || S.flat) && !k.slow && !k.still, step: wStep, setup, pose, casters, marks, on, hid: () => S.far || S.flat || !on() || k.dead, root: () => G.root };
+return api;
+}
+// エミュー: 蓑のように垂れた羽、青い首、2本の長い脚
+const EMU = walker({ ch: 'E', id: 232, home: [25.5, 0, 6.4], scale: 1.12, hand: 3, stride: .62, leg: [.19, .23], eye: [.05, .02, .035, .07],
+  col: [[168, 122, 82], [226, 184, 128], [92, 158, 214], [238, 222, 196], [112, 100, 120], [232, 190, 110], [176, 150, 124], [104, 74, 58]],   // 羽・羽の明るい筋・首の青い肌・首の付け根の白・頭の黒い毛・くちばし・脚・羽の影
+  paint: `void main(){ if (h(vO + part) < cut) discard; float c = 0.; float st = sin(vO.z*52. + vO.y*26. + sin(vO.x*40.)*1.6);
+        if (part < .5) c = st > .55 ? 1. : (vM.y < -.35 || st < -.8 ? 7. : 0.);
+        else if (part < 1.5) c = vO.z < .035 ? 3. : 2.;
+        else if (part < 2.5) c = vO.y > .018 || vO.z < -.03 ? 4. : 2.;
+        else if (part < 3.5) c = 5.;
+        else if (part < 4.5) c = st > .3 ? 0. : 7.;
+        else c = 6.;`,
+  build(THREE, add, grp, scene) {
+    const root = grp(scene); root.scale.setScalar(1.12); root.rotation.order = 'YXZ'; const body = grp(root);
+    add(body, tube(THREE, 'z', [[-.31, .02, .03, -.1], [-.27, .07, .08, -.07], [-.19, .125, .13, -.02], [-.07, .155, .15, .01], [.05, .145, .135, .01], [.14, .1, .1, .02], [.19, .055, .06, .035]]), 0);
+    const n1 = grp(body); n1.position.set(0, .045, .13); add(n1, tube(THREE, 'z', [[-.03, .065, .065], [.04, .056, .056], [.1, .042, .042], [.17, .037, .037]]), 1);
+    const n2 = grp(n1); n2.position.set(0, 0, .16); add(n2, tube(THREE, 'z', [[-.02, .036, .036], [.06, .034, .034], [.15, .034, .034]]), 1.4);
+    const head = grp(n2); head.position.set(0, 0, .155);
+    add(head, tube(THREE, 'z', [[-.065, .02, .02], [-.04, .05, .048], [0, .062, .056], [.04, .048, .042], [.065, .03, .026]]), 2);
+    add(head, tube(THREE, 'z', [[.05, .032, .02, -.008], [.1, .024, .014, -.014], [.135, .008, .006, -.02]]), 3);
+    const legs = [1, -1].map(s => { const up = grp(root), lo = grp(root), foot = grp(root);
+      add(up, tube(THREE, 'z', [[-.03, .06, .07], [.05, .062, .066], [.13, .036, .038], [.19, .024, .024]]), 4);
+      add(lo, tube(THREE, 'z', [[-.01, .026, .026], [.12, .019, .019], [.23, .022, .022]]), 5);
+      for (const y of [-.5, 0, .5]) { const t = grp(foot); t.rotation.y = y; add(t, tube(THREE, 'z', [[-.02, .018, .016, -.012], [.06, .016, .013, -.018], [.105, .005, .005, -.024]]), 5); }
+      return { up, lo, foot, x: s * .075 }; });
+    return { root, body, n1, n2, head, legs };
+  } });
+FLY.push(EMU);
 
 return { S, st, act, camera, render, before, cells, debris, draw, eyeX, snakeBusy, FLY };
 })();
@@ -3398,11 +3516,11 @@ const grid = () => {
   const g = Array.from({ length: 24 }, () => Array(WW).fill(null)), put = (y, x, c, s = 0) => g[y][x] = [c, s];
   for (let y = 4; y <= 10; y++) for (let x = 22; x <= 32; x++) put(y, x, y === 4 || y === 10 ? '-' : x === 22 || x === 32 ? '|' : '.');
   put(4, 27, '+'); put(9, 27, '@');
-  if (S.far || S.flat) { if (S.on.K) put(6, 26, 'K', 2); if (S.on.B) put(6, 27, 'B', 2); if (S.on.S) put(6, 28, 'S', 2); }
+  if (S.far || S.flat) { if (S.on.E) put(6, 25, 'E', 2); if (S.on.K) put(6, 26, 'K', 2); if (S.on.B) put(6, 27, 'B', 2); if (S.on.S) put(6, 28, 'S', 2); }
   return g;
 };
 function scene() {
-  setMon(new Map([[6 * WW + 27, { sleep: S.act === 'sleep', hp: 1, face: [1, 0] }], [6 * WW + 26, { sleep: S.act === 'sleep', hp: 1, face: [1, 0] }], [6 * WW + 28, { sleep: S.act === 'sleep', hp: 1, face: [1, 0] }]]));
+  setMon(new Map([[6 * WW + 25, { sleep: S.act === 'sleep', hp: 1, face: [1, 0] }], [6 * WW + 27, { sleep: S.act === 'sleep', hp: 1, face: [1, 0] }], [6 * WW + 26, { sleep: S.act === 'sleep', hp: 1, face: [1, 0] }], [6 * WW + 28, { sleep: S.act === 'sleep', hp: 1, face: [1, 0] }]]));
   update(grid(), [9, 27]);
 }
 Object.assign(hook, SNK); hook.ms = [];
@@ -3415,14 +3533,14 @@ const SEQ = [['bite', 2600], ['crawl', 9500], ['hit', 2200], ['bite', 2600], ['k
 const ui = () => {
   document.querySelectorAll('[data-a]').forEach(b => b.classList.toggle('on', auto ? b.dataset.a === 'auto' : false));
   document.querySelectorAll('[data-w]').forEach(b => b.classList.toggle('on', b.dataset.w === who));
-  $('bd').textContent = S.flat ? '立体に戻す' : '今の板で見る'; $('bd').classList.toggle('on', S.flat); $('l1').hidden = !S.on.K; $('l2').hidden = !S.on.S; $('l3').hidden = !S.on.B;
+  $('bd').textContent = S.flat ? '立体に戻す' : '今の板で見る'; $('bd').classList.toggle('on', S.flat); $('l1').hidden = !S.on.K; $('l2').hidden = !S.on.S; $('l3').hidden = !S.on.B; $('l4').hidden = !S.on.E;
 };
 const go = a => { const was = S.act; activeAt = performance.now(); act(a); SNK.FLY.forEach(f => f.act(a)); if ((a === 'sleep') !== (was === 'sleep')) scene(); };
 document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { auto = b.dataset.a === 'auto'; next = 0; if (!auto) go(b.dataset.a); ui(); });
 $('bd').onclick = () => { S.flat = !S.flat; S.still = false; SNK.FLY.forEach(f => f.k.still = false); scene(); ui(); };
-let who = 'B';
-const pick = w => { who = w; for (const c of 'KBS') S.on[c] = w === c || w === 'all'; S.still = false; S.dist = home(); SNK.FLY.forEach(f => f.act('idle')); scene(); ui(); };
-const home = () => who === 'all' && tall() ? 2.9 : who === 'K' || who === 'B' ? 2 : 2.35;
+let who = 'E';
+const pick = w => { who = w; for (const c of 'KBSE') S.on[c] = w === c || w === 'all'; S.still = false; S.dist = home(); SNK.FLY.forEach(f => f.act('idle')); scene(); ui(); };
+const home = () => who === 'all' ? (tall() ? 3.2 : 2.7) : who === 'K' || who === 'B' ? 2 : who === 'E' ? 2.15 : 2.35;
 document.querySelectorAll('[data-w]').forEach(b => b.onclick = () => pick(b.dataset.w));
 for (const [id, k] of [['near', .85], ['far', 1.18]]) $(id).onclick = () => S.dist = Math.min(4.6, Math.max(1.5, S.dist * k));
 $('rs').onclick = () => { S.orbit = 0; S.dist = home(); };
@@ -3434,12 +3552,12 @@ $('box').addEventListener('wheel', e => { e.preventDefault(); S.dist = Math.min(
 const place = (el, x, z) => { const v = new THREE.Vector3(x, 1.02, z).project(cameraObj()), b = $('box'); el.style.left = (v.x + 1) / 2 * b.clientWidth + 'px'; el.style.top = Math.max(4, (1 - v.y) / 2 * b.clientHeight - 24) + 'px'; el.style.visibility = v.z < 1 ? 'visible' : 'hidden'; };
 // 縦の画面には 2 匹が並んで入らないので、立体と今の板をボタンで見比べる
 const tall = () => $('box').clientWidth < $('box').clientHeight;
-let fx = 27.45, seen = '', cost = [], shown = 0;
+let fx = 25.5, seen = '', cost = [], shown = 0;
 (function loop() {
   const n = performance.now();
   if (auto && n > next) { const [a, d] = SEQ[ai++ % SEQ.length]; go(a); next = n + d; }
   S.actAt = activeAt; const fl = SNK.FLY.find(f => f.ch === who), flyX = fl ? fl.k.act === 'crawl' ? fl.k.x : fl.H[0] : 0;
-  fx += ((fl ? flyX : who === 'S' ? (tall() ? SNK.eyeX() : 28.4) : 27.45) - fx) * .08; S.focus[0] = fx;
+  fx += ((fl ? flyX : who === 'S' ? (tall() ? SNK.eyeX() : 28.4) : 27) - fx) * .08; S.focus[0] = fx;
   // 遠いときは今の板に戻す（動いている最中は替えない）
   const busy = !S.flat && (SNK.snakeBusy() || SNK.FLY.some(f => f.busy()));
   if (!busy && !SNK.st.dead && !SNK.FLY.some(f => f.k.dead)) { const f = S.dist > (S.far ? 3.3 : 3.6); if (f !== S.far) { S.far = f; scene(); } }
@@ -3448,10 +3566,10 @@ let fx = 27.45, seen = '', cost = [], shown = 0;
   if (busy || key !== seen) { if (!busy) activeAt = n; seen = key; draw(); }
   // 重さの表示: 1 コマの処理時間（中ほどの値と、遅いほうの 5%）と、1 秒に描いた回数
   if (n - shown > 1000) { const a = hook.ms.splice(0).sort((x, y) => x - y); $('ms').textContent = a.length ? `1コマ ${a[a.length >> 1].toFixed(0)}ms（遅いとき ${a[Math.floor(a.length * .95)].toFixed(0)}ms）・毎秒 ${Math.round(a.length * 1000 / (n - shown))}回` : '静止中（描き直しなし）'; shown = n; }
-  SNK.FLY.forEach((f, i) => place($(['l1', 'l3'][i]), f.k.x, f.k.z)); place($('l2'), SNK.st.x, SNK.st.z);
+  SNK.FLY.forEach((f, i) => place($(['l1', 'l3', 'l4'][i]), f.k.x, f.k.z)); place($('l2'), SNK.st.x, SNK.st.z);
   requestAnimationFrame(loop);
 })();
-pick('B'); window.S = S; window.hook = hook; window.pick = pick; window.go = go; window.st = SNK.st;
+pick('E'); window.S = S; window.hook = hook; window.pick = pick; window.go = go; window.st = SNK.st;
 
 }
 </script></body></html>
