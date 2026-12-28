@@ -1,5 +1,5 @@
 // 立体の敵（試し・2026-12-28）: URL に ?mon3d=1 を付けたときだけ r3d.js が読み込む。付けなければ、このファイルは使われない。
-// 見えない体を升目の粗さで描き、表面をその敵の字で埋める。今あるのは 1 階の 5 種（K E B S H）と、アイテム 9 種の全部。ほかの敵と遠くの敵は、今までの板のまま。
+// 見えない体を升目の粗さで描き、表面をその敵の字で埋める。今あるのは 1 階の 5 種（K E B S H）。アイテムは元の絵のまま（立体の 9 種は切ってある）。ほかの敵と遠くの敵は、今までの板のまま。
 // 見本（1 匹ずつ動かして見られるページ）は mihon/snake.html
 const now = () => performance.now(), KINDS = {};
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -633,6 +633,8 @@ const ITEMS = {
 };
 function up3(THREE, root) { const g = new THREE.Group(), h = new THREE.Group(); g.rotation.x = -Math.PI / 2; g.add(h); root.add(g); return h; }   // 筒の軸 z を上に向ける
 const ISIZE = .65, IFAR = 9, IMAX = 12;   // 床のアイテムの大きさ・立体で描く遠さと数（遠くで板に戻すと、急に大きく立って見える）
+// アイテムの立体は切ってある: 床に落ちた形では小さくて、何か見分けにくい。元の絵のほうが分かりやすい（2026-12-28 ユーザー判断）。&item3d=1 を足すと見られる
+const ITEM3D = new URLSearchParams(location.search).get('item3d') === '1';
 const ITEM_OF = []; for (const ch in ITEMS) ITEMS[ch].col.forEach((_, i) => { ITEM_OF[ITEMS[ch].id - 192 + i] = ch; });
 function gleam(E, x, y, z, nx, ny, nz) {   // 照り返し: 燭台と手元の明かりが、面で跳ね返って目に届く分
   let vx = E.cam.x - x, vy = E.cam.y - y, vz = E.cam.z - z; const vl = Math.hypot(vx, vy, vz) || 1; vx /= vl; vy /= vl; vz /= vl;
@@ -654,6 +656,7 @@ export function create(THREE) {
   const itake = ch => { const p = ipool[ch] || (ipool[ch] = []); if (p.length) return p.pop(); const D = ITEMS[ch], cut = { value: 0 }, root = new THREE.Group(), mats = {}; const add = (g, geo, part) => { const m = new THREE.Mesh(geo, mats[part] || (mats[part] = partMat(THREE, D, cut, part))); m.frustumCulled = false; g.add(m); return m; }; D.build(THREE, add, root); root.scale.setScalar(ISIZE); scene.add(root); return { ch, D, root }; };
   const idrop = (c, o) => { o.root.visible = false; ipool[o.ch].push(o); items.delete(c); };
   function pickItems(sprites, cam, e) {
+    if (!ITEM3D) return;
     const seen = new Set(), dist = sp => Math.hypot(sp.userData.cell % W + .5 - cam.x, Math.floor(sp.userData.cell / W) + .5 - cam.z);
     let list = sprites.filter(sp => ITEMS[sp.userData.ch] && sp.userData.cell != null); if (list.length > IMAX) list = list.sort((a, b) => dist(a) - dist(b)).slice(0, IMAX);
     for (const sp of list) {
