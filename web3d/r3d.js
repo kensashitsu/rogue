@@ -105,7 +105,7 @@ export function init(canvas) {
   ({ hwalls, vwalls, rocks, floors, dirts, doors, ceils } = meshes);
   scene.add(glyphGroup);
   resize();
-  if (MON3D) import('./mon3d.js?v=3d-2.12').then(m => { M3 = m.create(THREE); resize(); }).catch(e => console.warn(e));
+  if (MON3D) import('./mon3d.js?v=3d-2.13').then(m => { M3 = m.create(THREE); resize(); }).catch(e => console.warn(e));
   // 触ったら炎の揺らぎを再び動かす（止まっていれば描き直して再開）
   const wake = () => { const idle = !flickTimer; activeAt = performance.now(); if (idle) draw(); };
   for (const ev of ['pointerdown', 'touchstart', 'keydown']) addEventListener(ev, wake, { capture: true, passive: true });
@@ -1590,7 +1590,7 @@ function sconceLights(C, R) {
       const t = TIME_U.value, ff = Math.min(1, tune.flicker / 0.15) * (0.6 * Math.sin(t * 11.1 + s.x * 3 + s.z * 7) + 0.4 * Math.sin(t * 27 + s.x * 5));
       fl = 1 + tune.halo * ff; fi = 1 + tune.halo * 1.5 * ff;
     }
-    out.push({ cx: (v3.x + 1) / 2 * C, cy: (1 - v3.y) / 2 * R, dist, fi, rad: unitK / dist * tune.glow * fl / tch });   // rad は升（縦）の数
+    out.push({ cx: (v3.x + 1) / 2 * C, cy: (1 - v3.y) / 2 * R, dist, fi, rad: unitK / dist * tune.glow * (tone ? tone.rad : 1) * fl / tch });   // rad は升（縦）の数
   }
   return out;
 }
@@ -1626,7 +1626,7 @@ function drawSconces(C, R, depthOf) {
     if (h < tch * 0.8) {   // 遠い: 炎の 1 字だけ
       if (!lit) continue;
       tctx.font = `700 ${fpx(tch * 0.94)}px "BIZ UDGothic", monospace`;
-      tctx.globalAlpha = fade; tctx.fillStyle = '#ffb054';
+      tctx.globalAlpha = fade; tctx.fillStyle = tone ? tone.far : '#ffb054';
       tctx.fillText('*', (ix + 0.5) * tcw, (iy + 0.5) * tch + tch * 0.04);
       tctx.globalAlpha = 1;
       continue;
@@ -1646,7 +1646,7 @@ function drawSconces(C, R, depthOf) {
       const isFlame = art.flame.some(([fr, fc]) => fr === r && fc === c);
       if (isFlame && !lit) continue;   // 暗い部屋: 火の消えた金具だけ
       tctx.fillStyle = '#000'; tctx.fillRect(x0 + c * w - 0.5, y0 + r * h, w + 1, h);
-      tctx.fillStyle = isFlame ? `rgb(255,${Math.round(Math.min(255, 150 + 60 * flick))},${Math.round(Math.max(0, 70 * flick))})` : lit ? '#9a8f80' : '#5a5650';
+      tctx.fillStyle = isFlame ? tone ? tone.flame[r] : `rgb(255,${Math.round(Math.min(255, 150 + 60 * flick))},${Math.round(Math.max(0, 70 * flick))})` : lit ? '#9a8f80' : '#5a5650';
       let dx = 0, dy = 0, sc = 1;
       if (isFlame && tune.flame >= 2) {
         if (r === 0) { sc = 0.8 + 0.3 * ff; dx = sway * w * 0.3; dy = (1 - sc) * h * 0.5; }   // 先: 伸び縮みして、左右に揺れる
@@ -1864,7 +1864,18 @@ function glyphPut(ch, x, y, col) {   // x, y は字の真ん中（CSS の px）
     px[j] += (r - px[j]) * k; px[j + 1] += (g - px[j + 1]) * k; px[j + 2] += (b - px[j + 2]) * k;
   }
 }
+// 階の深さで、地の色と明かりが変わる（2026-12-29 ユーザー発案。トルネコのように、潜るほど景色が変わる）。模様は足さない（うるさくなる）。
+// 1〜7 階は null ＝ 元の色のまま。base: 地の色、warm: 松明の当たる所で足す色、line: 境界線、glow: 松明のまわり、fog: 奥の闇の濃さ、rad: 光の輪の広さ、flame: 炎の先と芯、far: 遠い松明、beam: 梁
+// URL に ?kaisou=1〜4 を付けると、どの階でもその段階で見られる（試し用）
+const TONES = [null,
+  { base: [0.55, 0.86, 1.25], warm: [0.75, 0.15, -0.6], line: [80, 175, 255], glow: [150, 75, -20], fog: 0.25, rad: 0.8, flame: ['#ffb060', '#ffd080'], far: '#f0a050', beam: '#5a7890' },   // 8〜14: 冷えた岩
+  { base: [0.55, 0.92, 0.6], warm: [0.7, 0.05, -0.35], line: [70, 170, 110], glow: [130, 35, -15], fog: 0.55, rad: 0.55, flame: ['#d8501c', '#f08030'], far: '#c85020', beam: '#4c6a4a' },   // 15〜21: よどんだ奥
+  { base: [0.92, 0.55, 1.3], warm: [-0.6, 0.6, 0.1], line: [175, 95, 255], glow: [-40, 110, 140], fog: 0.4, rad: 0.95, flame: ['#7fe8ff', '#d8fbff'], far: '#80e0ff', beam: '#6a4a8c' }];   // 22〜: 魔物の領分
+const TONE_FIX = +new URLSearchParams(location.search).get('kaisou') || 0;
+const toneNow = () => TONES[TONE_FIX ? Math.min(4, Math.max(1, TONE_FIX)) - 1 : rockLevel >= 22 ? 3 : rockLevel >= 15 ? 2 : rockLevel >= 8 ? 1 : 0];
+let tone = null;   // drawTerm が毎回決める
 function warmGray(g, w) {
+  if (tone) { const { base: b, warm: m } = tone; return rgb(g * (b[0] + m[0] * w), g * (b[1] + m[1] * w), g * (b[2] + m[2] * w)); }
   if (w < 0.02) return rgb(g, g, g + 8);
   if (tune.warmHue) return rgb(g * (1 + 0.22 * w), g * (1 + 0.14 * w), g * (1 - 0.25 * w));   // 琥珀（黄寄り）
   return rgb(g * (1 + 0.45 * w) + 14 * w, g * (1 + 0.08 * w), g * (1 - 0.4 * w));
@@ -1889,6 +1900,7 @@ export function lights() { return LIGHTS_U.value.filter(v => v.w).map(v => [v.x,
 export function setTune(o) { Object.assign(tune, o); TORCH_U.value = tune.torch; BEAM_U.value = tune.beam; WALL_U.value = tune.wall; TEXR_U.value = tune.texr; if (lastGrid) build(lastGrid); draw(); }
 function drawTerm() {
   if (!rt) return;
+  tone = toneNow();
   // 1. 面の種類・明るさ・距離を升目の粗さで描いて読み出す
   const gv = glyphGroup.visible;
   glyphGroup.visible = false;
@@ -1930,7 +1942,9 @@ function drawTerm() {
     if (!tbuf[i + 3] && !ln) continue;
     const kind = tbuf[i + 3] ? Math.round(tbuf[i + 1] / 255 * 15) : 0;
     const sh = shadow && (kind === 4 || kind === 5 || kind === 10 || kind === 11) ? shadow[y * C + x] : 0;   // 床に落ちた影
-    const lit = tbuf[i] / 255 * (1 - sh) * (occ ? 1 - occ[y * C + x] : 1);
+    // 奥の闇: 罠・隠し扉の手がかりが見える近さ（SECRET_NEAR）より先だけを暗くする。階段・罠・扉は暗くしない
+    const fog = tone && (kind < 6 || kind === 7 || kind > 9) ? 1 - tone.fog * Math.min(1, Math.max(0, (tbuf[i + 3] / 255 * 16 - SECRET_NEAR) / 3.5)) : 1;
+    const lit = fog * tbuf[i] / 255 * (1 - sh) * (occ ? 1 - occ[y * C + x] : 1);
     if (lit < 0.03 && !ln) continue;
     let ch = null, v = lit;
     if (ln) {
@@ -1968,12 +1982,12 @@ function drawTerm() {
       tctx.fillText(ch, (x + 0.5) * tcw + Math.sin(performance.now() / 300 + y * 0.6) * tcw * 0.35, (y + 0.5) * tch + tch * 0.04);
       continue;
     }
-    let fill = ln ? rgb(30 + v * 113, 40 + v * 139, 60 + v * 195)   // 境界線は青
+    let fill = ln ? tone ? rgb((0.2 + v) * tone.line[0], (0.2 + v) * tone.line[1], (0.2 + v) * tone.line[2]) : rgb(30 + v * 113, 40 + v * 139, 60 + v * 195)   // 境界線は青（深い階は tone の色）
       : kind === 6 ? tint('#d39a5c', v)
-      : kind === 8 ? tint(stairsColor, v) : kind === 9 ? tint(DECALS['^'].color, v) : kind === 12 ? tint('#9a7a58', v) : warmGray(g, (tbuf[i + 2] & 63) / 63);
+      : kind === 8 ? tint(stairsColor, v) : kind === 9 ? tint(DECALS['^'].color, v) : kind === 12 ? tint(tone ? tone.beam : '#9a7a58', v) : warmGray(g, (tbuf[i + 2] & 63) / 63);
     if (lights.length && !ln && (kind !== 7 || tune.ceilDither)) {   // 燭台の光: 近くの字を橙に明るく
       const k = glowAt(lights, x, y, tbuf[i + 3] / 255 * 16);
-      if (k > 0.02) fill = rgb(g + 150 * k, g + 70 * k, g * (1 - 0.4 * k));
+      if (k > 0.02) fill = tone ? rgb(g * tone.base[0] + tone.glow[0] * k, g * tone.base[1] + tone.glow[1] * k, g * tone.base[2] + tone.glow[2] * k) : rgb(g + 150 * k, g + 70 * k, g * (1 - 0.4 * k));
     }
     glyphPut(ch, tx, (y + 0.5) * tch + tch * 0.04, fill);
   }

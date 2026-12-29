@@ -26,7 +26,7 @@ addEventListener('error', e => oops(e.message)); addEventListener('unhandledreje
 // 測るのは 1 秒に何回描き直せたか（上限は本体と同じ 30 回）と、いちばん長く止まった時間。板は動きがないと描き直しを休むので、この数では比べられない
 if (new URLSearchParams(location.search).get('mon3d') !== '1') history.replaceState(null, '', '?mon3d=1');
 const at = []; const rp = WebGL2RenderingContext.prototype.readPixels; WebGL2RenderingContext.prototype.readPixels = function (...a) { rp.apply(this, a); at.push(performance.now()); };   // 1 回の描き直しで 1 回呼ばれる
-const r = await import('../web3d/r3d.js?v=3d-2.12'), $ = i => document.getElementById(i), wait = ms => new Promise(f => setTimeout(f, ms));
+const r = await import('../web3d/r3d.js?v=3d-2.13'), $ = i => document.getElementById(i), wait = ms => new Promise(f => setTimeout(f, ms));
 const ROOM = [[4, 22, '-----+-----'], [5, 22, '|.........|'], [6, 22, '|.........|'], [7, 22, '|.........|'], [8, 22, '|.........|'], [9, 22, '|.........|'], [10, 22, '-----------']], ME = [8, 27];
 const CELLS = [[7, 27], [7, 26], [7, 28], [6, 26], [6, 28]];
 const SCENES = [['1匹（ドラゴン）', 'D'], ['3匹（後半の敵）', 'DMX'], ['5匹（後半・最悪）', 'DMXJU']];
