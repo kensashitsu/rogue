@@ -8,11 +8,11 @@
 //   - セーブ・スコア・言語設定のファイルを端末内（localStorage）に保存する
 // を受け持つ。
 
-import * as r3d from './r3d.js?v=3d-2.14';   // ?v= は下の VERSION と揃える。付けないと、ブラウザが古い r3d.js を 10 分ほど使い続け、版番号だけ新しくなることがあった（2026-10-26）
+import * as r3d from './r3d.js?v=3d-2.15';   // ?v= は下の VERSION と揃える。付けないと、ブラウザが古い r3d.js を 10 分ほど使い続け、版番号だけ新しくなることがあった（2026-10-26）
 
 import * as snd from './sound.js?v=3d-1.80';   // 音（?v= は VERSION と揃える）
 
-const VERSION = '3d-2.14';   // 画面右上に出す版番号。iPhone に新しい版が届いたか確かめる用。公開のたびに上げる
+const VERSION = '3d-2.15';   // 画面右上に出す版番号。iPhone に新しい版が届いたか確かめる用。公開のたびに上げる
 const W = 80, H = 24, KEYQ = 64;
 
 // URL の末尾に #debug を付けて開くと、操作の出来事を画面の下に出す（実機で原因を調べる用）
@@ -63,7 +63,7 @@ const L = {
     next: '次へ', tapAnywhere: 'タップして次へ進む', cancel: 'やめる', ok: '決定', lang: 'English',
     dir: '方向を選んでください', list: '一覧の行をタップして選びます', listMore: '（↓ で続き）', name: '冒険者', text: '文字を入力',
     char: { y: 'はい', n: 'いいえ', l: '左', r: '右', e: 'English', j: '日本語', b: 'English＋日本語' },
-    loading: '読み込み中…', loadPy: 'Python を読み込み中…\n初回は数十秒かかります', loadGame: 'ゲームを準備中…',
+    loading: '読み込み中…', loadPy: '迷宮を準備しています…\n少し待つのは最初の1回だけです', loadGame: 'ゲームを準備中…',
     over: 'ゲームが終わりました', again: 'もう一度遊ぶ', saved: '保存しました。\n続きはいつでも遊べます', resume: '続きを遊ぶ',
     noGL: 'このブラウザでは 3D の画面を出せませんでした（WebGL が使えません）。\n同じゲームを 2D の画面で遊べます。', open2d: '2D 版を開く',
     crash: 'エラーで止まりました', reload: '読み込み直す',
@@ -79,7 +79,7 @@ const L = {
     next: 'Next', tapAnywhere: 'Tap to continue', cancel: 'Cancel', ok: 'OK', lang: '日本語',
     dir: 'Choose a direction', list: 'Tap a line to choose', listMore: ' (↓ for more)', name: 'Adventurer', text: 'Type here',
     char: { y: 'Yes', n: 'No', l: 'Left', r: 'Right', e: 'English', j: '日本語', b: 'English＋日本語' },
-    loading: 'Loading…', loadPy: 'Loading Python…\nThe first time takes a while', loadGame: 'Preparing the game…',
+    loading: 'Loading…', loadPy: 'Preparing the dungeon…\nOnly the first visit takes a moment', loadGame: 'Preparing the game…',
     over: 'The game is over', again: 'Play again', saved: 'Game saved.\nYou can continue any time', resume: 'Continue',
     noGL: 'This browser cannot show the 3D view (WebGL is not available).\nThe same game can be played in 2D.', open2d: 'Open the 2D version',
     crash: 'Stopped by an error', reload: 'Reload',
@@ -918,59 +918,66 @@ function paintCode(ctx, line, x, y, a) {
   if (body !== t) { ctx.fillStyle = `rgba(125,134,144,${a * 0.8})`; ctx.fillText(t.slice(cm), x + ctx.measureText(body).width, y); }
 }
 
-// 読み込みの間、ソースを流す
-const rain = (() => {
-  const cfg = { size: 11, rate: 60 };   // 字の大きさ・1 秒に流す行数（試験用に window.__rain から変えられる）
-  const cv = $('codeRain'), ctx = cv.getContext('2d');
-  let src = [], out = [], at = 0, acc = 0, last = 0, hold = 0, raf = 0, fed = 0;
-  function feed() {   // 読めたファイルから順に流す行を並べる
-    const n = Object.keys(sources).length;
-    if (n === fed) return;
-    fed = n; src = [];
-    for (const f of SOURCE_FILES) if (sources[f]) src.push({ t: `$ python -c "import ${f.replace('.py', '')}"`, cmd: 1 }, ...sources[f].map(asciiLine).filter(t => t !== null).map(t => ({ t })));
-  }
+// 読み込みの間、立体の敵が字で打ち出され、動き出す（2026-12-29 ユーザー発案。前はソースコードを流していた。
+// 知らない人には故障や怪しい画面に見えかねないため）。動きは前もって記録した字のコマ（cover.json）を再生するだけ。
+// 3D を描くと、起動中のスマホで Python の読み込みと取り合いになるので計算しない。cover.json は Desktop/rogue-snake/cap.mjs で作る
+const PAL_CH = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!#$%&()*+,-./:;<=>?@[]^_{|}';   // cover.json の色の字（cap.mjs の CH と同じ）
+const coverMon = (() => {
+  const cv = $('coverMon'), ctx = cv.getContext('2d'), TYPE = 1100, GONE = 380;   // 打ち出す間・消す間
+  let data = null, mons = [], at = 0, t0 = 0, raf = 0, bar = 0, goal = 0, barAt = 0;
+  fetch('cover.json?v=' + VERSION).then(q => q.json()).then(d => {
+    data = d;
+    mons = d.mons.map(m => {   // コマを升の並びにほどく（~ は前のコマと同じ、数字は続く数）
+      let prev = null; const n = m.w * m.h;
+      const f = m.f.map(([s, ...e]) => {
+        const a = new Array(n); let i = 0;
+        for (const [, k, c] of s.matchAll(/(\d*)([^\d])/g)) for (let q = +k || 1; q--; i++) a[i] = c === '~' ? prev[i] : c;
+        prev = a; return { a, e };
+      });
+      const col = {}; m.pal.forEach((p, i) => { col[PAL_CH[i]] = [`rgb(${[1, 3, 5].map(q => Math.min(255, Math.round(parseInt(p.slice(q, q + 2), 16) * 1.4)))})`, p[0] === '1' ? m.ch.toLowerCase() : m.ch]; });
+      return { ...m, f, col };
+    });
+  }).catch(e => console.warn(e));   // 読めなくても題字と棒だけで進む
   function step(now) {
     raf = requestAnimationFrame(step);
-    const dt = Math.min(0.1, (now - (last || now)) / 1000); last = now;
-    feed();
-    if (hold > 0) hold -= dt;
-    else if (src.length) {
-      acc += dt * cfg.rate * (0.6 + 0.8 * Math.random());
-      while (acc >= 1 && hold <= 0) {
-        acc -= 1;
-        const l = src[at++ % src.length];
-        out.push(l); if (out.length > 400) out.splice(0, 200);
-        if (l.cmd) hold = 0.35;                                   // コマンドの後は一呼吸
-        else if (/^(def |class )/.test(l.t) && Math.random() < 0.3) hold = 0.08 + 0.2 * Math.random();
-      }
+    if (now - barAt > 100) {   // 進み具合: 届いた分まで進め、次の節目までは少しずつ近づける
+      barAt = now; bar += (goal - bar) * 0.035;
+      const n = Math.round(bar * 20); $('coverBar').textContent = '[' + '#'.repeat(n) + '-'.repeat(20 - n) + ']';
     }
-    draw();
+    if (!mons.length) return;
+    if (!t0) t0 = now;
+    const m = mons[at], play = m.f.length / data.fps * 1000; let t = now - t0;
+    if (t > TYPE + play + GONE) { at = (at + 1) % mons.length; t0 = now; return; }
+    draw(m, t, play);
   }
-  function draw() {
-    const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  function draw(m, t, play) {
+    const dpr = Math.min(devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight;
+    if (!w || !h) return;
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-    const lh = Math.round(cfg.size * 1.3), rows = Math.floor((h - 8) / lh), from = Math.max(0, out.length - rows);
-    ctx.font = `${cfg.size}px ${CODE_FONT}`; ctx.textBaseline = 'top';
-    for (let i = from; i < out.length; i++) {
-      const l = out[i], y = 4 + (i - from) * lh, age = out.length - 1 - i;
-      const a = age === 0 ? 0.95 : 0.22 + 0.3 * Math.max(0, 1 - age / 12);
-      if (l.cmd) { ctx.fillStyle = `rgba(240,198,82,${a + 0.2})`; ctx.fillText(l.t, 8, y); }
-      else paintCode(ctx, l.t, 8, y, a);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+    const ch = Math.min((h - 26) / m.h, w / m.w * 2, 15), cw = ch / 2, x0 = (w - m.w * cw) / 2, y0 = h - 26 - m.h * ch;
+    const i = Math.max(0, Math.min(m.f.length - 1, Math.floor((t - TYPE) / 1000 * data.fps))), { a, e } = m.f[i];
+    const k = Math.min(1, t / TYPE), g = Math.max(0, (t - TYPE - play) / GONE);   // k: 打ち出し、g: 消していく
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `700 ${ch * 0.98}px ${CODE_FONT}`;
+    const pen = [];
+    for (let y = 0; y < m.h; y++) {
+      const j = (y * 0.618 + (y * y % 7) * 0.31) % 1;   // 行ごとに、打ち始めと速さをばらつかせる
+      const x1 = Math.floor(Math.max(0, Math.min(1, (k - y / m.h * 0.5 - j * 0.14) / (0.22 + (1 - j) * 0.12))) * m.w), from = Math.floor(Math.max(0, Math.min(1, g * 1.5 - j * 0.5)) * m.w);
+      for (let x = from; x < x1; x++) { const c = a[y * m.w + x]; if (c === ' ') continue; const q = m.col[c]; ctx.fillStyle = q[0]; ctx.fillText(q[1], x0 + (x + 0.5) * cw, y0 + (y + 0.54) * ch); }
+      if (x1 > 0 && x1 < m.w) pen.push([x1, y]);
+      if (g > 0 && from < m.w) pen.push([from, y]);
     }
-    // 真ん中の題字の所は暗く沈める
-    const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) * 0.45);
-    g.addColorStop(0, 'rgba(11,13,15,0.92)'); g.addColorStop(0.45, 'rgba(11,13,15,0.7)'); g.addColorStop(1, 'rgba(11,13,15,0)');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    if (k >= 1 && !g) { ctx.font = `700 ${ch * 2.4}px ${CODE_FONT}`; ctx.fillStyle = '#ffe08a'; for (let q = 0; q < e.length; q += 3) ctx.fillText(e[q + 2], x0 + (e[q] + 0.5) * cw, y0 + (e[q + 1] + 0.7) * ch); }
+    ctx.fillStyle = 'rgba(240,198,82,.8)'; for (const [x, y] of pen) ctx.fillRect(x0 + x * cw, y0 + y * ch, cw, ch);
+    ctx.font = `700 13px ${CODE_FONT}`; ctx.fillStyle = '#c8ccd1';   // 名前も打つ
+    const s = `${m.ch}  ${m.name[lang === 'ja' ? 0 : 1]}`; ctx.fillText(g ? '' : s.slice(0, Math.floor(Math.max(0, t - TYPE * 0.6) / 45)), w / 2, h - 10);
   }
   return {
-    cfg,
-    start() { if (!raf) { last = 0; raf = requestAnimationFrame(step); } },
-    stop() { cancelAnimationFrame(raf); raf = 0; cv.width = cv.height = 0; },   // 大きなキャンバスは手放す（iPhone はメモリが厳しい）
+    start() { if (!raf) { cv.hidden = $('coverBar').hidden = false; raf = requestAnimationFrame(step); } },
+    progress(v) { goal = Math.max(goal, v); },
+    stop() { cancelAnimationFrame(raf); raf = 0; cv.hidden = $('coverBar').hidden = true; cv.width = cv.height = 0; mons = []; },   // 大きなキャンバスは手放す（iPhone はメモリが厳しい）
   };
 })();
-window.__rain = rain;
 
 // 画面の上に重ねる端末の出力（新しい階を作るとき・死んだとき）。
 // 行は { t: 文字, at: 出る時刻 ms, kind: 'cmd' | 'code' | 'out' | 'ok' | 'err', type: 1 なら一字ずつ打つ }。
@@ -1121,7 +1128,7 @@ function start() {
     const cfg = new TextEncoder().encode(JSON.stringify({ lang }));
     saveFile('rogue.cfg', cfg); files['rogue.cfg'] = loadFiles()['rogue.cfg'];
   }
-  cover(t().loading); rain.start();
+  cover(t().loading); coverMon.start();
   // ふつうのブラウザでは coi-serviceworker が初回に一度読み込み直す（同じサイトのファイルを毎回取り直させるため）。その間は始めない。
   // Service Worker の無いアプリの中のブラウザ（X・スレッズなど）では、そのまま始める（2026-11-24 から SharedArrayBuffer なしで動く）
   if (!ITCH && !window.crossOriginIsolated && !noServiceWorker() && !sessionStorage.getItem('coiTried')) {
@@ -1136,11 +1143,12 @@ function start() {
   worker.onmessage = e => {
     const d = e.data;
     if (d.type === 'took') { queued = Math.max(0, queued - (d.n || 1)); return; }
-    if (d.type === 'progress') cover(d.text === 'python' ? t().loadPy : t().loadGame);
+    if (d.type === 'progress') { if (d.v) coverMon.progress(d.v); if (d.text) cover(d.text === 'python' ? t().loadPy : t().loadGame); }
     else if (d.type === 'draw') { for (const [y, chars, styles] of JSON.parse(d.rows)) putRow(y, chars, styles); requestDraw(); }
     else if (d.type === 'wait') {
       if (pageEnd) { const dir = pageEnd; pageEnd = 0; requestAnimationFrame(() => requestAnimationFrame(() => { box.scrollTop = dir > 0 ? box.scrollHeight : 0; updateMoreHints(); })); }
-      $('cover').hidden = true; rain.stop();
+      if (!$('cover').hidden) gcTitle();
+      $('cover').hidden = true; coverMon.stop();
       const changed = hint !== d.kind || valid !== d.valid;
       if (d.kind === 'more' || d.kind === 'any') moreSince = performance.now();   // メッセージが続くときも 1 つごとに数え直す
       hint = d.kind; valid = d.valid; waiting = true;
@@ -1165,11 +1173,11 @@ function start() {
     else if (d.type === 'flash') { const f = $('flash'); f.style.opacity = .35; setTimeout(() => { f.style.opacity = 0; }, 90); }
     else if (d.type === 'exit') {
       snd.stop();   // 保存して終了した後の画面では音を鳴らさない
-      rain.stop();
+      coverMon.stop();
       const saved = 'rogue.sav' in loadFiles();
       cover(saved ? t().saved : t().over, saved ? t().resume : t().again, () => location.reload());
     }
-    else if (d.type === 'error') { rain.stop(); snd.stop(); console.error(d.text); cover(t().crash + '\n' + d.text.split('\n').slice(-3).join('\n'), t().reload, () => location.reload()); }
+    else if (d.type === 'error') { coverMon.stop(); snd.stop(); console.error(d.text); cover(t().crash + '\n' + d.text.split('\n').slice(-3).join('\n'), t().reload, () => location.reload()); }
   };
 }
 // 遊びの記録（GoatCounter のイベント。2026-11-23 ユーザー指定「何階まで行ったかも記録したい」）
@@ -1187,6 +1195,9 @@ function gcEvent(path, title) {
     if (!(navigator.sendBeacon && navigator.sendBeacon(url))) fetch(url, { mode: 'no-cors', keepalive: true }).catch(() => {});
   } catch (e) { console.warn(e); }
 }
+// 読み込みを待ちきった人の数（2026-12-29）: 3d/title … 題名画面まで来た、3d/resume … セーブの続きから。開いた数・3d/floor/01 と並べると、どこでやめたか分かる
+let titled = false;
+function gcTitle() { if (titled) return; titled = true; if (loadFiles()['rogue.sav']) gcEvent('3d/resume', '3D: resumed a save'); else gcEvent('3d/title', '3D: reached the title screen'); }
 function gcPlay(d) {
   const nn = n => String(n).padStart(2, '0');
   if (d.type === 'newlevel' && d.depth > (+localStorage.getItem(GC_DEEP) || 0)) {

@@ -56,6 +56,14 @@ self.rogue_getch = (kind, valid) => {
   return takeKey().then(k => { postMessage({ type: 'took' }); return k; });
 };
 
+// 進み具合: 大きいファイル（wasm 約 3.4MB・標準ライブラリ約 2.5MB）が届いたら知らせる。使えないブラウザでは節目が減るだけ
+function watchLoad() {
+  try {
+    let v = 0.15;
+    new PerformanceObserver(l => { for (const r of l.getEntries()) { const w = /asm\.wasm/.test(r.name) ? 0.38 : /stdlib/.test(r.name) ? 0.28 : /asm\.m?js/.test(r.name) ? 0.05 : 0; if (w) postMessage({ type: 'progress', v: v += w }); } }).observe({ type: 'resource', buffered: true });
+  } catch { /* 数えられなくても読み込みは続く */ }
+}
+
 self.onmessage = async e => {
   if (e.data.type === 'key') {
     if (wake) { const w = wake; wake = null; w(e.data.code); } else queue.push(e.data.code);
@@ -63,9 +71,10 @@ self.onmessage = async e => {
   }
   if (e.data.type !== 'start') return;
   try {
-    postMessage({ type: 'progress', text: 'python' });
+    postMessage({ type: 'progress', text: 'python', v: 0.15 });
+    watchLoad();
     py = await loadPyodide({ indexURL: PYODIDE, stdout: () => {}, stderr: s => console.warn(s) });
-    postMessage({ type: 'progress', text: 'game' });
+    postMessage({ type: 'progress', text: 'game', v: 0.95 });
     py.FS.mkdirTree(DIR + 'data');
     await Promise.all(SOURCES.map(async f => {
       const res = await fetch('../' + f, { cache: 'no-cache' });
