@@ -8,11 +8,11 @@
 //   - セーブ・スコア・言語設定のファイルを端末内（localStorage）に保存する
 // を受け持つ。
 
-import * as r3d from './r3d.js?v=3d-2.17';   // ?v= は下の VERSION と揃える。付けないと、ブラウザが古い r3d.js を 10 分ほど使い続け、版番号だけ新しくなることがあった（2026-10-26）
+import * as r3d from './r3d.js?v=3d-2.18';   // ?v= は下の VERSION と揃える。付けないと、ブラウザが古い r3d.js を 10 分ほど使い続け、版番号だけ新しくなることがあった（2026-10-26）
 
 import * as snd from './sound.js?v=3d-1.80';   // 音（?v= は VERSION と揃える）
 
-const VERSION = '3d-2.17';   // 画面右上に出す版番号。iPhone に新しい版が届いたか確かめる用。公開のたびに上げる
+const VERSION = '3d-2.18';   // 画面右上に出す版番号。iPhone に新しい版が届いたか確かめる用。公開のたびに上げる
 const W = 80, H = 24, KEYQ = 64;
 
 // URL の末尾に #debug を付けて開くと、操作の出来事を画面の下に出す（実機で原因を調べる用）
@@ -1129,7 +1129,7 @@ function noServiceWorker() { return !window.crossOriginIsolated && !('serviceWor
 function start() {
   const files = loadFiles();
   readLang(files);
-  if (!files['rogue.sav']) localStorage.removeItem(GC_DEEP);   // 新しいゲーム: 着いた階を数え直す（遊びの記録）
+  if (!files['rogue.sav']) { localStorage.removeItem(GC_DEEP); localStorage.removeItem(GC_FIRST); }   // 新しいゲーム: 着いた階を数え直す（遊びの記録）
   if (!files['rogue.sav']) r3d.forgetRock();
   if (!files['rogue.cfg']) {   // 初回は端末の言語で始める（名前入力画面の Tab で切り替えられる）
     const cfg = new TextEncoder().encode(JSON.stringify({ lang }));
@@ -1158,6 +1158,7 @@ function start() {
       $('cover').hidden = true; coverMon.stop();
       const changed = hint !== d.kind || valid !== d.valid;
       if (d.kind === 'more' || d.kind === 'any') moreSince = performance.now();   // メッセージが続くときも 1 つごとに数え直す
+      try { gcLook(); } catch (e) { console.warn(e); }   // 数えられなくてもゲームは止めない
       hint = d.kind; valid = d.valid; waiting = true;
       if (changed) { debug(`wait ${d.kind}`); updateControls(); }
       requestDraw();
@@ -1193,6 +1194,7 @@ function start() {
 //   3d/cause/<死因> … 死因（kestrel・starved・arrow など。2026-11-23 ユーザー指定）
 //   3d/score/<幅> … 終わったときのスコアの幅。正確な値は題名に入れる（Export の CSV で 1 件ずつ見られる。2026-11-23 ユーザー指定）
 // 名前・持ち物・メッセージは送らない。公開先でだけ送る
+const GC_FIRST = 'gcFirst3d';   // その回のゲームで数え終えた「初めて」
 const GC_DEEP = 'gcDeep3d';   // その回のゲームで着いた一番深い階（2D と 3D は同じ保存場所なので名前を分ける）
 function gcEvent(path, title) {
   try {
@@ -1205,7 +1207,22 @@ function gcEvent(path, title) {
 // 読み込みを待ちきった人の数（2026-12-29）: 3d/title … 題名画面まで来た、3d/resume … セーブの続きから。開いた数・3d/floor/01 と並べると、どこでやめたか分かる
 let titled = false;
 function gcTitle() { if (titled) return; titled = true; if (loadFiles()['rogue.sav']) gcEvent('3d/resume', '3D: resumed a save'); else gcEvent('3d/title', '3D: reached the title screen'); }
+// 1 階でやめる人が何をしていたか（2026-12-29）: その回のゲームで初めて 3d/first/step … 歩いた、/kill … 敵を倒した、/stairs … 1 階の階段が見えた。人数だけ
+let firstPos = null;
+function gcFirst(what) {
+  const done = (localStorage.getItem(GC_FIRST) || '').split(','); if (done.includes(what)) return;
+  localStorage.setItem(GC_FIRST, [...done, what].filter(Boolean).join(','));
+  gcEvent('3d/first/' + what, '3D: first ' + what);
+}
+function gcLook() {   // 画面が変わるたびに見る。階が 1 のときだけ
+  if (!/(?:階|Level):\s*1(?!\d)/.test(rowText(23))) return;
+  const p = findPlayer(); if (!p) return;
+  const k = p[0] + ',' + p[1]; if (firstPos && firstPos !== k) gcFirst('step'); firstPos = k;
+  for (let y = 1; y < 22; y++) if (rowText(y).includes('%')) { gcFirst('stairs'); break; }
+}
 function gcPlay(d) {
+  if (d.type === 'newlevel') firstPos = null;   // 新しい階に着いた所は「歩いた」に入れない
+  if (d.type === 'hit' && d.killed) gcFirst('kill');
   const nn = n => String(n).padStart(2, '0');
   if (d.type === 'newlevel' && d.depth > (+localStorage.getItem(GC_DEEP) || 0)) {
     localStorage.setItem(GC_DEEP, d.depth);

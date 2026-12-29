@@ -105,7 +105,7 @@ export function init(canvas) {
   ({ hwalls, vwalls, rocks, floors, dirts, doors, ceils } = meshes);
   scene.add(glyphGroup);
   resize();
-  if (MON3D) import('./mon3d.js?v=3d-2.17').then(m => { M3 = m.create(THREE); resize(); }).catch(e => console.warn(e));
+  if (MON3D) import('./mon3d.js?v=3d-2.18').then(m => { M3 = m.create(THREE); resize(); }).catch(e => console.warn(e));
   // 触ったら炎の揺らぎを再び動かす（止まっていれば描き直して再開）
   const wake = () => { const idle = !flickTimer; activeAt = performance.now(); if (idle) draw(); };
   for (const ev of ['pointerdown', 'touchstart', 'keydown']) addEventListener(ev, wake, { capture: true, passive: true });
@@ -2143,7 +2143,7 @@ export function missile(m) {
 // 演出: 敵に当てた（白く点滅して震え、ダメージの数字が浮かぶ。倒したら字が飛び散る）、
 // 自分がくらった（画面が揺れ、殴ってきた方向の端が赤く光る）。ゲームから rogue_effect で届く
 // ---------------------------------------------------------------------------
-const fx = { breaths: [], burn: null, gaze: null, frost: null, hits: [], nums: [], debris: [], pops: [], trail: [], shakeT0: -1e9, lastHp: null, swing: null, toss: null, lunges: [], claws: [], busyUntil: 0, hurtAt: null, hurtSoon: 0 };
+const fx = { slabs: [], breaths: [], burn: null, gaze: null, frost: null, hits: [], nums: [], debris: [], pops: [], trail: [], shakeT0: -1e9, lastHp: null, swing: null, toss: null, lunges: [], claws: [], busyUntil: 0, hurtAt: null, hurtSoon: 0 };
 let fxcv, fxctx, hurtEl, blindEl, fxRunning = false;
 // 武器を振る: 手元（右下）から、握り→刃先の順の字を棒のように並べて振り下ろす。w は 5.4 の武器の番号（-1 は素手）
 const SWING_MS = 420, SWING_HIT = 150;   // SWING_HIT: 振り始めから敵に届くまで（当たりの演出はここから）
@@ -2326,14 +2326,74 @@ function findReveals(grid, sameLevel) {
   }
   prevRows = rows;
 }
-function reveal(y, x, ch) {
-  const now = performance.now();
-  for (let i = 0; i < 26; i++) {
-    const a = Math.random() * Math.PI * 2, sp = 0.4 + Math.random() * 1.1;
-    fx.debris.push({ y, x, t0: now, ch, col: '#c8ccd1', vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, vy: 0.3 + Math.random() * 1.2, h: Math.random() * 0.95 });
-  }
-  fx.pops.push({ y, x, t0: now, ch: ch === ':' ? '#' : '+' });
+function reveal(y, x, ch) {   // ch: 隠れていた壁の字（'-'・'|'）。':' は隠し通路の岩
+  if (fx.slabs.length >= 4) return;   // 魔法の地図でいちどに見つかったときも 4 つまで（絵が重なりすぎないように）
+  const rock = ch === ':', dy = player ? player[0] - y : 1, dx = player ? player[1] - x : 0;
+  const ew = rock ? Math.abs(dy) >= Math.abs(dx) : ch !== '|';   // 岩は自分のいる側の面を光らせる
+  const side = rock ? Math.sign(ew ? dy : dx) || 1 : ew ? (rooms.some(r => r.top === y && x >= r.left && x <= r.right) ? 1 : -1) : (rooms.some(r => r.left === x && y >= r.top && y <= r.bottom) ? 1 : -1);
+  fx.slabs.push({ y, x, ew, rock, side, t0: performance.now(), dust: 0, hit: false });
   startFx();
+}
+// 隠し扉・隠し通路: 縁に光が走り、石の壁が砂をこぼしながら床へ沈む（2026-12-29。音の「かちっ→ごごっ→ずん」に合わせる。
+// 前は扉がいきなり出来上がり、＋ が浮かぶだけで弱かった）。SLAB_AT: 沈み始め、SLAB_MS: 沈みきるまで
+const SLAB_AT = 220, SLAB_MS = 820, SLAB_END = 1700;
+let slabMesh = null;
+const SLIDE_U = [0, 1, 2, 3].map(() => ({ value: 0 }));
+function moveSlabs(now) {   // draw が毎回、描く前に呼ぶ
+  if (!slabMesh) {
+   slabMesh = SLIDE_U.map(u => {
+    const mat = kindMat(1); mat.uniforms.slide = u;   // 石の模様も一緒に沈むように、模様を決める高さを沈んだ分だけ戻す
+    mat.vertexShader = mat.vertexShader.replace('varying vec3 vW;', 'varying vec3 vW; uniform float slide;').replace('vW = wp.xyz;', 'vW = wp.xyz + vec3(0.0, slide, 0.0);');
+    const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, 1); m.frustumCulled = false; m.setColorAt(0, color.setRGB(1, 0, 0)); scene.add(m); return m;
+   });
+   // 最初の 1 回だけ、床のずっと下に描いて部品を用意しておく（見つけた瞬間に引っかからないように）
+   dummy.position.set(0, -90, 0); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); for (const m of slabMesh) m.setMatrixAt(0, dummy.matrix);
+   return;
+  }
+  slabMesh.forEach((m, i) => {
+    const o = fx.slabs[i], t = o ? now - o.t0 - SLAB_AT : 0;
+    m.visible = !!o && t < SLAB_MS && !(player && player[0] === o.y && player[1] === o.x);   // 自分がそこへ入ったら終わり
+    if (!m.visible) return;
+    const k = Math.max(0, t / SLAB_MS), sink = k * k * (3 - 2 * k) * 1.02 + (t > 0 ? Math.sin(now / 23) * 0.006 : 0);   // 少しがたつきながら沈む
+    const h = o.rock ? 1 : 0.86, w = o.rock ? 1 : 0.88, th = o.rock ? 0.9 : 0.3, off = o.rock ? 0 : o.side * (0.5 - 0.12 - th / 2);
+    dummy.position.set(o.x + 0.5 + (o.ew ? 0 : off), h / 2 - sink, o.y + 0.5 + (o.ew ? off : 0)); dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(o.rock || o.ew ? w : th, h, o.rock || !o.ew ? w : th); dummy.updateMatrix(); m.setMatrixAt(0, dummy.matrix); m.instanceMatrix.needsUpdate = true;
+    const lit = rooms.some(r => !r.dark && o.y >= r.top && o.y <= r.bottom && o.x >= r.left && o.x <= r.right);
+    m.setColorAt(0, color.setRGB(1, lit ? 1 : 0, 0)); m.instanceColor.needsUpdate = true; SLIDE_U[i].value = sink;
+  });
+}
+const slabAt = (o, u, h) => {   // 戸口の縁の上の点（u: -1 左 〜 1 右、h: 高さ）
+  const n = o.side * 0.5; return project(o.x + 0.5 + (o.ew ? u * 0.44 : n), h, o.y + 0.5 + (o.ew ? n : u * 0.44));
+};
+function drawSlab(o, now) {
+  const t = now - o.t0, k = Math.max(0, Math.min(1, (t - SLAB_AT) / SLAB_MS));
+  if (player && player[0] === o.y && player[1] === o.x) return;
+  // 砂ぼこり: 沈む間は縁からこぼれ、止まったときに足元でどっと舞う
+  const puff = (n, up) => { for (let i = 0; i < n; i++) {
+    const u = Math.random() * 2 - 1, nn = o.rock ? 0 : o.side * 0.55, out = o.rock ? Math.random() - 0.5 : o.side * (0.2 + Math.random() * 0.9);
+    fx.debris.push({ y: o.y + (o.ew ? nn : u * 0.42), x: o.x + (o.ew ? u * 0.42 : nn), t0: now, ch: '.:%*'[(Math.random() * 4) | 0], col: ['#c8b89a', '#9a8f80', '#e0d2b4'][(Math.random() * 3) | 0],
+      vx: o.ew ? (Math.random() - 0.5) * 0.7 : out, vz: o.ew ? out : (Math.random() - 0.5) * 0.7, vy: up ? 0.5 + Math.random() * 1.3 : 0, h: up ? 0.02 : 0.86 }); } };
+  while (k > 0 && k < 1 && o.dust < k * 26) { o.dust++; puff(1, false); }
+  if (k >= 1 && !o.hit) { o.hit = true; puff(26, true); fx.shakeT0 = now; }
+  // 縁の光: 左の柱の足元から上へ、横木を渡って右の足元まで走り、沈みきるまで残って消える
+  const mid = slabAt(o, 0, 0.5), Wc = fxcv.clientWidth, Hc = fxcv.clientHeight, a = 1 - Math.max(0, (t - SLAB_AT - SLAB_MS) / 550);
+  if (a <= 0) return;
+  if (mid && mid.px > 0 && mid.px < Wc) {
+    const run = Math.min(1, t / SLAB_AT), N = 46, size = Math.max(9, Math.min(34, mid.unit * 0.085));
+    fxctx.save(); fxctx.textAlign = 'center'; fxctx.textBaseline = 'middle'; fxctx.font = `700 ${fpx(size)}px "BIZ UDGothic", monospace`;
+    for (let i = 0; i <= N * run; i++) {
+      const q = i / N * 2.6, p = q < 0.86 ? slabAt(o, -1, q) : q < 1.74 ? slabAt(o, (q - 0.86) / 0.88 * 2 - 1, 0.86) : slabAt(o, 1, 2.6 - q); if (!p) continue;
+      const f = 0.6 + 0.4 * Math.sin(now / 45 + i * 1.7); fxctx.globalAlpha = a * f;
+      fxctx.fillStyle = f > 0.85 ? '#fffbe0' : f > 0.55 ? '#ffe08a' : '#f0b04a'; fxctx.fillText('*+:'[(i + Math.floor(now / 90)) % 3], p.px, p.py);
+    }
+    fxctx.restore();
+  } else {   // 画面の外で見つかった: その方向の端で知らせる
+    const d = Math.atan2(o.x + 0.5 - cam.x, -(o.y + 0.5 - cam.z)) + cam.yaw, r = Math.atan2(Math.sin(d), Math.cos(d)), back = Math.abs(r) > 2.4, size = Math.min(Wc, Hc) * 0.09;
+    const n = 1 + Math.floor(t / 130) % 3, s = back ? 'v'.repeat(n) : r > 0 ? '>'.repeat(n) : '<'.repeat(n);
+    fxctx.save(); fxctx.textBaseline = 'middle'; fxctx.textAlign = back ? 'center' : r > 0 ? 'right' : 'left'; fxctx.font = `700 ${fpx(size)}px "BIZ UDGothic", monospace`; fxctx.globalAlpha = a;
+    fxctx.lineWidth = 5; fxctx.strokeStyle = '#000'; fxctx.fillStyle = '#ffe08a';
+    const px = back ? Wc / 2 : r > 0 ? Wc - size * 0.4 : size * 0.4, py = back ? Hc - size * 1.6 : Hc / 2; fxctx.strokeText(s, px, py); fxctx.fillText(s, px, py); fxctx.restore();
+  }
 }
 
 // 自分の状態（状態行の表示から読む）: 幻覚 = 壁が虹色に揺れる、混乱 = 視界がふらつく、盲目 = 暗転、
@@ -2367,7 +2427,7 @@ function watchHp(grid) {
   fx.lastHp = hp;
 }
 
-const fxActive = now => fx.breaths.length || !!fx.burn || !!fx.gaze || !!fx.frost || transActive(now) || now - fx.shakeT0 < SHAKE_MS || fx.hits.length || fx.nums.length || fx.debris.length || fx.pops.length || fx.trail.length || !!fx.swing || !!fx.toss || fx.lunges.length || fx.claws.length || moodActive() || !!typing || !!(M3 && M3.busy());
+const fxActive = now => fx.slabs.length || fx.breaths.length || !!fx.burn || !!fx.gaze || !!fx.frost || transActive(now) || now - fx.shakeT0 < SHAKE_MS || fx.hits.length || fx.nums.length || fx.debris.length || fx.pops.length || fx.trail.length || !!fx.swing || !!fx.toss || fx.lunges.length || fx.claws.length || moodActive() || !!typing || !!(M3 && M3.busy());
 // 新しい階に着いたとき、目の前の景色を端末に字で打ち出す（2026-12-29 ユーザー発案。前はソースコードが流れていた）。
 // 先に輪郭の線を左上から打ち、追いかけて各行を左から右へ埋める。見せるのは着いたときに見える景色だけ（階段や部屋の場所は明かさない）
 let typing = null;
@@ -2405,6 +2465,7 @@ function startFx() {
     fx.debris = fx.debris.filter(p => now - p.t0 < DEBRIS_MS);
     fx.pops = fx.pops.filter(p => now - p.t0 < POP_MS);
     fx.trail = fx.trail.filter(p => now - p.t0 < (p.ms || TRAIL_MS));
+    fx.slabs = fx.slabs.filter(o => now - o.t0 < SLAB_END);
     fx.breaths = fx.breaths.filter(b => now - b.t0 < b.ms + BREATH_FADE);
     if (fx.burn && now - fx.burn.t0 > BURN_MS) fx.burn = null;
     if (fx.gaze && now - fx.gaze.t0 > GAZE_MS) fx.gaze = null;
@@ -2852,6 +2913,7 @@ function drawFx(now) {
     fxctx.fillStyle = '#ffe08a'; fxctx.fillText(o.ch, p.px, p.py);
     fxctx.shadowBlur = 0;
   }
+  for (const o of fx.slabs) drawSlab(o, now);
   for (const b of fx.breaths) drawBreath(b, now);
   if (fx.burn && now >= fx.burn.t0) drawBurn(now);
   if (fx.gaze && now >= fx.gaze.t0) drawGaze(now);
@@ -2905,6 +2967,7 @@ function draw() {
   }
   camera.updateMatrixWorld();
   jitterSprites(now, true);
+  moveSlabs(now);
   drawTerm();
   if (typing) drawTyping(now);
   if (M3 && !fxRunning && M3.busy()) startFx();   // 立体の敵が動いている間は描き続ける
