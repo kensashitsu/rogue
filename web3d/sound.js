@@ -546,6 +546,8 @@ export function effect(d) {
     if (d.how === 'fall') {
       burst(v.inp, t, { f: 600, q: 0.7, dur: 0.5, gain: 0.3, attack: 0.2, f2: 1800 });
       thump(v.inp, t + 0.62, { f: 60, dur: 0.3, gain: 0.45 });
+    } else if (d.how === 'stairs') {   // 見下ろしてから、画面の一段ごとに（r3d.js の LOOK_MS・TREAD_MS）。下りるほど低く、遠く
+      for (let i = 0; i < 6; i++) { const s = t + 0.34 + i * 0.2 + 0.14, g = 1 - i * 0.09; thump(v.inp, s, { f: 104 - i * 6, dur: 0.09, gain: 0.3 * g }); burst(v.inp, s, { f: 1500 - i * 110, q: 1.4, dur: 0.05, gain: 0.5 * g }); }
     } else {
       for (let i = 0; i < 4; i++) { thump(v.inp, t + i * 0.2, { f: 100 - i * 6, dur: 0.07, gain: 0.25 }); burst(v.inp, t + i * 0.2, { f: 1600, q: 1.4, dur: 0.04, gain: 0.5 }); }
     }

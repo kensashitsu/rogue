@@ -105,7 +105,7 @@ export function init(canvas) {
   ({ hwalls, vwalls, rocks, floors, dirts, doors, ceils } = meshes);
   scene.add(glyphGroup);
   resize();
-  if (MON3D) import('./mon3d.js?v=3d-2.20').then(m => { M3 = m.create(THREE); resize(); }).catch(e => console.warn(e));
+  if (MON3D) import('./mon3d.js?v=3d-2.21').then(m => { M3 = m.create(THREE); resize(); }).catch(e => console.warn(e));
   // 触ったら炎の揺らぎを再び動かす（止まっていれば描き直して再開）
   const wake = () => { const idle = !flickTimer; activeAt = performance.now(); if (idle) draw(); };
   for (const ev of ['pointerdown', 'touchstart', 'keydown']) addEventListener(ev, wake, { capture: true, passive: true });
@@ -258,7 +258,9 @@ function addGlyph(c, s, x, y, det) {
 // 移り変わりの演出: 階段を下りる（段を下りて暗転）・落とし穴（床を抜けて落ちて暗転、着いたら揺れる）・
 // テレポート（同じ階で遠くへ移った直後に、景色の字が乱れて落ち着く）。新しい階は暗転から明ける
 // ---------------------------------------------------------------------------
-const DESCEND_MS = { stairs: 900, fall: 650, up: 900, win: 1300 }, FADEIN_MS = 400, WARP_MS = 600;
+// 階段は、段を見下ろしてから、石段を一段ずつ踏んで縦穴の暗がりへ下りる（2026-12-29。前は前を向いたまま沈むだけで、段が見えず階段に見えなかった）
+const SHAFT = 16, TREAD = 6, LOOK_MS = 340, TREAD_MS = 200;   // 下りている間だけ伸ばす段の数、踏む段の数、見下ろす間、1 段の間
+const DESCEND_MS = { stairs: LOOK_MS + TREAD * TREAD_MS, fall: 650, up: 900, win: 1300 }, FADEIN_MS = 400, WARP_MS = 600;
 const BRIGHT_TRANS = new Set(['up', 'win']);   // 上るときは白く明るくなって、上の階が白から明ける
 const WARP_CHARS = '#%&*+=~:;!?';
 // 字の大きさは約 3% 刻みの段に丸める。近さに合わせて連続した大きさで描くと、WebKit が大きさごとに字体のデータを作って溜め、
@@ -278,6 +280,11 @@ function transCamera(now) {
   // 階段: 段の下りていく・上っていく向き（stairDir）へ向き直りながら、段を下りる（上る）
   const turnK = Math.min(1, k / 0.35), e = Math.max(0, (k - 0.2) / 0.8);
   const dYaw = ((yawOf(stairDir * 2) - cam.yaw) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
+  if (trans.how === 'stairs') {
+    const t = now - trans.t0, a = Math.min(1, t / LOOK_MS), look = a * a * (3 - 2 * a), n = Math.max(0, Math.min(TREAD, (t - LOOK_MS) / TREAD_MS)), i = Math.min(TREAD - 1, Math.floor(n)), q = n - i, f = i + q * q * (3 - 2 * q);
+    const [vx, vz] = STAIR_V[stairDir], back = 0.72 * look - f / STEPS;   // いったん段の手前まで下がって見下ろす
+    return { x: cam.x - vx * back, z: cam.z - vz * back, y: EYE + 0.1 * look - f * STEP_DROP - 0.035 * Math.sin(Math.PI * q) * (n > 0 && n < TREAD ? 1 : 0), yaw: cam.yaw + dYaw * look, pitch: -0.56 * look };
+  }
   const up = BRIGHT_TRANS.has(trans.how) ? 1 : -1;
   const [vx, vz] = STAIR_V[stairDir], go = e * 1.1 - 0.3;
   return { x: cam.x + vx * go, z: cam.z + vz * go, y: EYE + up * e * 1.0, yaw: cam.yaw + dYaw * turnK, pitch: 0.2 * up * e };
@@ -286,7 +293,7 @@ function transCamera(now) {
 function transDark(now) {
   if (trans.how) {
     const k = Math.min(1, (now - trans.t0) / DESCEND_MS[trans.how]);
-    return Math.max(0, (k - 0.5) / 0.5);
+    return trans.how === 'stairs' ? Math.max(0, (k - 0.72) / 0.28) : Math.max(0, (k - 0.5) / 0.5);
   }
   return Math.max(0, 1 - (now - trans.fadeT0) / FADEIN_MS);
 }
@@ -432,6 +439,17 @@ function build(grid) {
           stairCells.push([y, x, bright]);
           continue;
         }
+        if (onStairs && trans.how === 'stairs') {   // 下りている間: 段を床の下まで伸ばし、両側の壁と天井で縦穴にする
+          const yaw = stairDir % 2 ? Math.PI / 2 : 0, len = SHAFT / STEPS, deep = SHAFT * STEP_DROP + 1;
+          for (let i = 0; i < SHAFT; i++) {
+            const top = -STEP_DROP * (i + 1), [cx, cz] = stairPt(x, y, 0.5, 1 - (i + 0.5) / STEPS, stairDir);
+            put(meshes.steps, 'steps', cx, top - 0.5, cz, bright, yaw, 1, 1, 1 / STEPS, true);
+            if (i >= STEPS) { const lo = Math.min(-0.06, top + 1.2); put(meshes.pits, 'pits', cx, (lo - 0.02) / 2, cz, bright * 0.7, yaw, 1, -0.02 - lo, 1 / STEPS, true); }   // 天井は床より上へ出さない
+          }
+          for (const lx of [-0.02, 1.02]) { const [cx, cz] = stairPt(x, y, lx, 1 - len / 2, stairDir); put(meshes.pits, 'pits', cx, -deep / 2, cz, bright * 0.8, yaw, 0.04, deep, len, true); }
+          stairCells.push([y, x, bright, SHAFT]);
+          continue;
+        }
         for (let i = 0; i < STEPS; i++) {
           const top = -STEP_DROP * (i + 1), [cx, cz] = stairPt(x, y, 0.5, 1 - (i + 0.5) / STEPS, stairDir);
           put(meshes.steps, 'steps', cx, (top - 1.2) / 2, cz, bright, stairDir % 2 ? Math.PI / 2 : 0, 1, top + 1.2, 1 / STEPS, true);
@@ -548,10 +566,10 @@ function buildEdges(solid, stairCells = [], doorCells = []) {
     }
   }
   // 下り階段: 穴の縁と、段の角（踏み面の先と、蹴込みの下）
-  if (!upStairs) for (const [y, x, b] of stairCells) {
+  if (!upStairs) for (const [y, x, b, long] of stairCells) {
     line(x, 0.004, y, x + 1, 0.004, y, b); line(x, 0.004, y + 1, x + 1, 0.004, y + 1, b);
     line(x, 0.004, y, x, 0.004, y + 1, b); line(x + 1, 0.004, y, x + 1, 0.004, y + 1, b);
-    for (let i = 0; i < STEPS; i++) {
+    for (let i = 0; i < (long || STEPS); i++) {
       const upper = -STEP_DROP * i, top = -STEP_DROP * (i + 1);
       const [ax, az] = stairPt(x, y, 0, 1 - i / STEPS, stairDir), [bx, bz] = stairPt(x, y, 1, 1 - i / STEPS, stairDir);
       line(ax, upper, az, bx, upper, bz, b);   // 一段上の踏み面の先
@@ -2240,6 +2258,7 @@ export function effect(d) {
   } else if (d.type === 'descend') {
     trans.how = d.how in DESCEND_MS ? d.how : 'stairs'; trans.t0 = performance.now();
     trans.col = BRIGHT_TRANS.has(trans.how) ? '#fff' : '#000';
+    if (trans.how === 'stairs' && lastGrid) build(lastGrid);   // 段を下まで伸ばす
   } else if (d.type === 'amulet') {
     upStairs = !!d.has;
     if (lastGrid) { build(lastGrid); draw(); }

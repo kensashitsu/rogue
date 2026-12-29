@@ -737,7 +737,7 @@ class Game:
             return False
         tile = self.dungeon.get_tile(self.player.y, self.player.x)
         if tile.ch == CH_STAIRS or self.player.godmode:   # デバッグ（Ctrl-G）中はどこからでも降りられる（深い階の確認用）
-            await ui.effect_wait('descend', 900, how='stairs')   # 3D 版: 視点が段を下りていく
+            await ui.effect_wait('descend', 1540, how='stairs')   # 3D 版: 視点が段を下りていく
             self.floor += 1
             self._load_floor()
             ui.add_message(tr('You descend to floor {floor}.', floor=self.floor))
