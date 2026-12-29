@@ -24,10 +24,10 @@ export const keyFor = rel => KEYS[(facing + rel + 8) % 8];   // rel: 0 = 前、2
 // 場面
 // ---------------------------------------------------------------------------
 let renderer, scene, camera, cv;
-// 立体の敵（試し・2026-12-28）: URL に ?mon3d=1 を付けたときだけ mon3d.js を読み込む。付けなければ M3 は null のままで、描き方は今までと同じ。
-// 26 種そろったら切り替える予定（1 階だけ立体だと、途中から板に戻って戸惑うため）
+// 立体の敵（mon3d.js）: 26 種そろい、iPhone の実機で最悪の 5 匹でも毎秒 30 回だったので、いつも立体にした（2026-12-29 ユーザー判断）。
+// URL に ?mon3d=0 を付けると前の板の絵。そのときと、読み込みに失敗したときは M3 が null のままで、板で描く
 let M3 = null;
-const MON3D = new URLSearchParams(location.search).get('mon3d') === '1';
+const MON3D = new URLSearchParams(location.search).get('mon3d') !== '0';
 const MAX = W * (MAP_BOT - MAP_TOP + 1);
 let hwalls, vwalls, rocks, floors, dirts, doors, ceils;
 let meshes = {}, tcv, tctx;
@@ -105,7 +105,7 @@ export function init(canvas) {
   ({ hwalls, vwalls, rocks, floors, dirts, doors, ceils } = meshes);
   scene.add(glyphGroup);
   resize();
-  if (MON3D) import('./mon3d.js?v=3d-2.11').then(m => { M3 = m.create(THREE); resize(); }).catch(e => console.warn(e));
+  if (MON3D) import('./mon3d.js?v=3d-2.12').then(m => { M3 = m.create(THREE); resize(); }).catch(e => console.warn(e));
   // 触ったら炎の揺らぎを再び動かす（止まっていれば描き直して再開）
   const wake = () => { const idle = !flickTimer; activeAt = performance.now(); if (idle) draw(); };
   for (const ev of ['pointerdown', 'touchstart', 'keydown']) addEventListener(ev, wake, { capture: true, passive: true });

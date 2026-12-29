@@ -19,7 +19,7 @@ OUT = ROOT / 'build' / 'itch' / 'rogue3d-itch.zip'
 GAME = ['main.py', 'game.py', 'dungeon.py', 'player.py', 'monsters.py', 'items.py', 'combat.py',
         'ui.py', 'term.py', 'i18n.py', 'i18n_ja.py', 'constants.py',
         'data/items.json', 'data/monsters.json', 'manual.txt', 'manual_en.txt']
-WEB3D = ['app.js', 'r3d.js', 'sound.js', 'worker.js', 'icon-192.png']
+WEB3D = ['app.js', 'r3d.js', 'mon3d.js', 'sound.js', 'worker.js', 'icon-192.png']
 
 TOP = """<!doctype html>
 <meta charset="utf-8">
