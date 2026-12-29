@@ -487,6 +487,7 @@ function casters() {
 function marks(mark, proj, ctx, font) {
   if (k.dead || k.cut > .02) return;
   const v = at(G.head, 0, 0, 0), c = [v.x, v.y, v.z], zz = k.shut > .6;
+  if (D.spell && D.ch === 'D') { const m = at(G.head, 0, -.03, .16); api.mouth = [m.x, m.y, m.z]; }   // 炎の出どころ（r3d.js の drawBreath）
   for (const s of [-1, 1]) { const e = at(G.head, s * D.eye[0], D.eye[1], D.eye[2]); mark(e.x, e.y, e.z, zz ? '-' : '*', zz ? '#a08890' : '#ffe08a', D.eye[3], [e.x - c[0], e.y - c[1], e.z - c[2]]); }
   if (k.shut > .8) { const p = proj(c[0], c[1] + .24, c[2]); if (p) { const z = p.u * .09; ctx.fillStyle = '#6cc6d6'; ctx.font = `700 ${font(z)}px "BIZ UDGothic", monospace`; ctx.fillText('z', p.x, p.y + z * .6); ctx.font = `700 ${font(z * 1.4)}px "BIZ UDGothic", monospace`; ctx.fillText('Z', p.x + z * .8, p.y - z * .4); } }
 }
@@ -1407,6 +1408,7 @@ export function create(THREE) {
     // 当たり・攻撃・とどめ。どれも、その敵を立体で描いていれば true
     hit(y, x, at) { const m = cellAt(y, x); if (!m) return false; m.queue = m.queue.filter(q => q.name === 'bite'); m.queue.push({ at, t0: at - 120, name: 'hit' }); m.queue.sort((a, b) => a.at - b.at); return true; },
     attack(y, x, at) { const m = cellAt(y, x); if (!m) return false; m.queue.push({ at: at - 200, t0: at - m.leads * 1000, name: 'bite' }); m.queue.sort((a, b) => a.at - b.at); return true; },
+    mouth(y, x) { const m = cellAt(y, x); return m && m.mouth || null; },
     spell(y, x, at) { const m = cellAt(y, x); if (!m || !m.spell) return false; m.queue.push({ at: at - 160, t0: at - 160, name: 'spell' }); m.queue.sort((a, b) => a.at - b.at); return true; },
     kill(y, x, at) { const m = cellAt(y, x); if (!m) return false; m.dying = now(); m.queue = [{ at, t0: at - 120, name: 'kill' }]; return true; },
     // 自分が武器を振る。立体の形がある武器なら true

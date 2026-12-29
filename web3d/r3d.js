@@ -105,7 +105,7 @@ export function init(canvas) {
   ({ hwalls, vwalls, rocks, floors, dirts, doors, ceils } = meshes);
   scene.add(glyphGroup);
   resize();
-  if (MON3D) import('./mon3d.js?v=3d-2.10').then(m => { M3 = m.create(THREE); resize(); }).catch(e => console.warn(e));
+  if (MON3D) import('./mon3d.js?v=3d-2.11').then(m => { M3 = m.create(THREE); resize(); }).catch(e => console.warn(e));
   // 触ったら炎の揺らぎを再び動かす（止まっていれば描き直して再開）
   const wake = () => { const idle = !flickTimer; activeAt = performance.now(); if (idle) draw(); };
   for (const ev of ['pointerdown', 'touchstart', 'keydown']) addEventListener(ev, wake, { capture: true, passive: true });
@@ -2151,7 +2151,7 @@ const SWING_WIDE = {
   5: { rows: ['    -------------  ', '===+#############>', '    -------------  '], scale: 1.15, gap: 0.42 },
 };
 const HIT_MS = 260, NUM_MS = 800, DEBRIS_MS = 650, SHAKE_MS = 320, POP_MS = 900, TRAIL_MS = 450;
-const BREATH_STEP = 55, BREATH_FADE = 450, BURN_MS = 750, GAZE_MS = 900, FROST_IN = 450, THAW_MS = 700;   // 炎が 1 マス伸びる間・伸びきってから消えるまで・燃え上がる炎
+const BREATH_STEP = 55, BREATH_FADE = 650, BURN_MS = 750, GAZE_MS = 900, FROST_IN = 450, THAW_MS = 700;   // 炎が 1 マス伸びる間・届いてから消えるまで・燃え上がる炎
 const FLAME_COLS = ['#fff1a8', '#ffd25a', '#ff9a3a', '#ff5a2a', '#d8321e'];   // 芯（明るい黄）から外（赤）へ
 
 function initFx(canvas) {
@@ -2185,9 +2185,9 @@ export function effect(d) {
     if (M3) M3.attack(d.y, d.x, start + LUNGE_HIT);
     if (d.hit && ATTACK_KIND[d.ch] !== 'none') fx.claws.push({ t0: start + LUNGE_HIT, seed: Math.random(), kind: ATTACK_KIND[d.ch] || 'claw', ch: d.ch });
   } else if (d.type === 'breath') {   // ドラゴンの炎: 口からこちらへ炎が伸びてくる。当たったら画面の下から炎が燃え上がる
-    const start = Math.max(now, Math.min(now + 700, fx.busyUntil)), ms = BREATH_STEP * d.path.length;
+    const start = Math.max(now, Math.min(now + 700, fx.busyUntil)), ms = Math.max(220, BREATH_STEP * d.path.length);
     fx.busyUntil = start + ms;
-    fx.breaths.push({ from: [d.y, d.x], path: d.path, t0: start, ms }); if (M3) M3.spell(d.y, d.x, start);
+    fx.breaths.push({ from: [d.y, d.x], path: d.path, t0: start, ms, hit: !!d.hit }); if (M3) M3.spell(d.y, d.x, start);
     if (d.hit) { fx.burn = { t0: start + ms }; fx.hurtAt = { made: now, at: start + ms }; }
   } else if (d.type === 'peek') {   // 見通せる明るい所（ゲームの地図にはまだ無い所も）。3D の画面にだけ映す
     peek = d.cells || [];
@@ -2405,30 +2405,38 @@ function jitterSprites(now, on) {
 // ダメージの数字と飛び散る字（どの見た目でも上に重ねて描く）
 const _v = new THREE.Vector3();
 
-// ドラゴンの炎: 口から伸びる炎の帯。先ほど太く明るく、根元から消えていく。字は揺らめくように入れ替わる
+// ドラゴンの炎: 口から吹き出し続ける炎の字が、こちらへ広がりながら飛んでくる（隣にいても、口からこちらまでの間に描く）。
+// 体も赤と橙なので、芯は白に近い黄にして下に光を敷く。当たらなかった炎は脇へそれる（2026-12-29 「弱くてわかりづらい」）
+const BREATH_EVERY = 7, BREATH_COLS = ['#fffbe0', '#fff1a8', '#ffd25a', '#ff9a3a', '#ff5a2a'];
 function drawBreath(b, now) {
-  const pts = [b.from, ...b.path], n = pts.length - 1, t = now - b.t0;
-  if (t < 0) return;
-  const head = Math.min(1, t / b.ms) * n, fade = Math.max(0, (t - b.ms) / BREATH_FADE);
-  const end = Math.min(head, n - 0.7);   // 自分のすぐ手前は字が大きくなりすぎるので描かない（当たれば下から燃え上がる）
-  for (let s = 0.4; s <= end; s += 0.1) for (let j = 0; j < 2; j++) {
-    const near = s / Math.max(1, n), lead = 1 - (head - s) / Math.max(1, n);   // near: 口から離れるほど 1、lead: 炎の先に近いほど 1
-    const a = Math.max(0, 1 - fade * 1.4 - (1 - lead) * 0.35);
-    if (a <= 0) continue;
-    const i = Math.min(n - 1, Math.floor(s)), f = s - i;
-    const seed = Math.sin(s * 91.7 + j * 17.3 + Math.floor(now / 60) * 13.1) * 43758.5, r = seed - Math.floor(seed);
-    const seed2 = Math.sin(s * 53.1 + j * 29.9 + Math.floor(now / 60) * 7.7) * 43758.5, r2 = seed2 - Math.floor(seed2);
-    const spread = 0.08 + 0.4 * near;   // 口から離れるほど広がる
-    const y = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f + (r - 0.5) * spread;
-    const x = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f + (r2 - 0.5) * spread;
-    const p = project(x + 0.5, 0.5 + (r2 - r) * spread, y + 0.5); if (!p) continue;
-    const size = Math.max(9, Math.min(30, p.unit * (0.09 + 0.08 * near)));
-    fxctx.globalAlpha = a;
-    fxctx.font = `700 ${fpx(size)}px "BIZ UDGothic", monospace`;
-    fxctx.fillStyle = FLAME_COLS[Math.min(4, Math.floor(Math.abs(r - 0.5) * 4 + near * 2.2))];   // 芯は明るく、外と先は赤く
-    fxctx.fillText('*#&%^~'[Math.floor(r2 * 6)], p.px, p.py);
+  const t = now - b.t0; if (t < 0) return;
+  const c = camera.position, fy = b.from[0] + 0.5, fx0 = b.from[1] + 0.5, d = Math.hypot(c.x - fx0, c.z - fy) || 1, ux = (c.x - fx0) / d, uz = (c.z - fy) / d;
+  const m = M3 && M3.mouth(b.from[0], b.from[1]), O = m || [fx0 + ux * 0.1, 0.66, fy + uz * 0.1];   // 立体は口の先、板は首の上
+  const side = b.hit ? 0 : 0.5, E = [c.x - ux * 0.3 - uz * side, c.y - 0.1, c.z - uz * 0.3 + ux * side];
+  const Wc = fxcv.clientWidth || fxcv.width, Hc = fxcv.clientHeight || fxcv.height, big = Math.min(Wc, Hc);
+  const at = (u, a, r) => project(O[0] + (E[0] - O[0]) * u - uz * Math.cos(a) * r, O[1] + (E[1] - O[1]) * u + Math.sin(a) * r, O[2] + (E[2] - O[2]) * u + ux * Math.cos(a) * r);
+  const stop = BREATH_FADE, gone = Math.max(0, (t - stop) / b.ms);   // stop: 口から出るのが止まる時。残りは飛びきって消える
+  const rnd = n => { const q = Math.sin(n) * 43758.5; return q - Math.floor(q); };
+  fxctx.save(); fxctx.textAlign = 'center'; fxctx.textBaseline = 'middle';
+  fxctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 5; i++) {   // 下に敷く光
+    const u = i / 5; if (u > t / b.ms || u < gone) continue;
+    const p = at(u, 0, 0); if (!p) continue;
+    const R = big * (0.08 + 0.3 * u) * (0.92 + 0.08 * Math.sin(now / 37 + i * 2)), g = fxctx.createRadialGradient(p.px, p.py, 0, p.px, p.py, R);
+    g.addColorStop(0, 'rgba(255,150,40,.42)'); g.addColorStop(1, 'rgba(255,70,10,0)'); fxctx.fillStyle = g; fxctx.fillRect(p.px - R, p.py - R, R * 2, R * 2);
   }
-  fxctx.globalAlpha = 1;
+  fxctx.globalCompositeOperation = 'source-over';
+  const n1 = Math.floor(Math.min(t, stop) / BREATH_EVERY), n0 = Math.max(0, Math.ceil((t - b.ms) / BREATH_EVERY));
+  for (let i = n1; i >= n0; i--) for (let j = 0; j < 6; j++) {   // 新しい（奥の）字から手前へ
+    const u = (t - i * BREATH_EVERY) / b.ms, s = i * 7.13 + j * 3.77, q = Math.sqrt(rnd(s)); if (u < 0 || u > 1) continue;
+    const p = at(u, rnd(s + 1.7) * 6.283 + u * 2, q * (0.025 + 0.17 * u)); if (!p) continue;
+    const size = big * [0.03, 0.045, 0.065, 0.09, 0.12][Math.max(0, Math.min(4, Math.floor((u * 1.15 + 0.12 - 0.3 * q) * 5)))];   // 大きさは 5 段だけ（字の形を作り直す手間で、最初の炎が固まる）
+    fxctx.globalAlpha = u > 0.8 ? (1 - u) * 4 + 0.2 : 1;
+    fxctx.font = `700 ${fpx(size)}px "BIZ UDGothic", monospace`;
+    fxctx.fillStyle = BREATH_COLS[Math.min(4, Math.floor(q * 3.2 + u * 1.6))];
+    fxctx.fillText('*#&%^~'[Math.floor(rnd(s + Math.floor(now / 60)) * 6)], p.px, p.py);
+  }
+  fxctx.restore();
 }
 // メデューサのにらみ: 頭の所に 2 つの目が光り、緑の視線の輪（o O 0）が広がりながらこちらへ押し寄せる
 const GAZE_COLS = ['#eaffc8', '#b6f06a', '#6fcf4a', '#3c9a3a'];
