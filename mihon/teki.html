@@ -19,7 +19,7 @@ button.on{border-color:#f0c652;color:#f0c652}
 <script type="module">
 // 立体の敵の見本。ゲーム本体の描き方（../web3d/r3d.js）をそのまま使う
 if (new URLSearchParams(location.search).get('mon3d') !== '1') history.replaceState(null, '', '?mon3d=1');
-const r = await import('../web3d/r3d.js?v=3d-2.16'), $ = s => document.querySelectorAll(s);
+const r = await import('../web3d/r3d.js?v=3d-2.17'), $ = s => document.querySelectorAll(s);
 const ROOM = [[4, 22, '-----+-----'], [5, 22, '|.........|'], [6, 22, '|.........|'], [7, 22, '|.........|'], [8, 22, '|.........|'], [9, 22, '|.........|'], [10, 22, '-----------']], ME = [8, 27], FOE = [7, 27];
 const NAME = { K: 'ケストレル', E: 'エミュー', B: 'バット', S: 'スネーク', H: 'ホブゴブリン', I: 'アイスモンスター', R: 'ラトルスネーク', O: 'オーク', Z: 'ゾンビ', L: 'レプラコーン', C: 'ケンタウロス', Q: 'クアッガ', A: 'アクエイター', N: 'ニンフ', Y: 'イエティ', F: 'フライトラップ', T: 'トロール', W: 'レイス', P: 'ファントム', X: 'ゼロック', U: 'ブラックユニコーン', M: 'メデューサ', V: 'ヴァンパイア', G: 'グリフィン', J: 'ジャバウォック', D: 'ドラゴン' };
 let ch = 'D', at = FOE, sleep = 0, alive = true, busy = false, turn = false;

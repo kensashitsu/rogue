@@ -21,7 +21,7 @@ if (new URLSearchParams(location.search).get('mon3d') !== '1') history.replaceSt
 let sp = 1, base = 0, from = 0; const N = performance.now.bind(performance), raf = requestAnimationFrame.bind(window);   // 「ゆっくり」: 時計ごと遅らせる
 performance.now = () => base + (N() - from) * sp; window.requestAnimationFrame = f => raf(() => f(performance.now()));
 const speed = v => { base = performance.now(); from = N(); sp = v; };
-const r = await import('../web3d/r3d.js?v=3d-2.16'), $ = s => document.querySelectorAll(s);
+const r = await import('../web3d/r3d.js?v=3d-2.17'), $ = s => document.querySelectorAll(s);
 const ROOM = [[4, 22, '-----+-----'], [5, 22, '|.........|'], [6, 22, '|.........|'], [7, 22, '|.........|'], [8, 22, '|.........|'], [9, 22, '|.........|'], [10, 22, '-----------']], ME = [8, 27], FOE = [7, 27];
 const grid = foe => { const g = Array.from({ length: 24 }, () => Array(80).fill(null)); ROOM.forEach(([y, x, s]) => [...s].forEach((c, i) => { g[y][x + i] = [c, 0]; })); if (foe) g[FOE[0]][FOE[1]] = ['H', 2]; g[ME[0]][ME[1]] = ['@', 0]; [...'階:1 HP:12(12)'].forEach((c, i) => { g[23][i] = [c, 0]; }); return g; };
 const put = foe => { r.effect({ type: 'mons', mons: foe ? [[...FOE, 0, 1, 'H']] : [] }); r.update(grid(foe), ME); };
