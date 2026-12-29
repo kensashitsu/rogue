@@ -1,5 +1,5 @@
 // 立体の敵（試し・2026-12-28）: URL に ?mon3d=1 を付けたときだけ r3d.js が読み込む。付けなければ、このファイルは使われない。
-// 見えない体を升目の粗さで描き、表面をその敵の字で埋める。今あるのは 11 種（K E B S H I R O Z L C）。自分が振る長剣（ARMS）は切ってある。アイテムは元の絵のまま（立体の 9 種は切ってある）。ほかの敵と遠くの敵は、今までの板のまま。
+// 見えない体を升目の粗さで描き、表面をその敵の字で埋める。今あるのは 14 種（K E B S H I R O Z L C Q A N）。自分が振る長剣（ARMS）は切ってある。アイテムは元の絵のまま（立体の 9 種は切ってある）。ほかの敵と遠くの敵は、今までの板のまま。
 // 見本（1 匹ずつ動かして見られるページ）は mihon/snake.html
 const now = () => performance.now(), KINDS = {};
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -701,6 +701,10 @@ KINDS.L = () => walker({
       if (s > 0) { sack = grp(lo); sack.position.set(0, -.05, .15); sack.rotation.x = -.9; sack.scale.setScalar(1.3); add(sack, tube(THREE, 'z', [[-.09, .02, .02], [-.07, .062, .062], [-.01, .07, .07], [.045, .034, .034], [.06, .028, .028], [.085, .046, .046]]), 5); } return { side, up, lo }; });
     return { root, body, torso, head, arms, sack, legs: feet(THREE, add, grp, root, .06, .045, [.14, .14], 7, 6) };
   } });
+// 馬の四本脚（部品の番号: 5=腿、6=すね、7=ひづめ）
+const hooves = (THREE, add, grp, root) => [[1, .11, 0, 1, 1], [-1, .11, .5, 1, 1], [1, -.29, .5, 0, -1], [-1, -.29, 0, 0, -1]].map(([s, z, ph, front, knee]) => { const up = grp(root), lo = grp(root), foot = grp(root);
+      add(up, tube(THREE, 'z', front ? [[-.05, .055, .06], [.04, .055, .06], [.24, .032, .034]] : [[-.06, .06, .08], [.05, .066, .09], [.24, .032, .036]]), 5); add(lo, tube(THREE, 'z', [[-.01, .032, .034], [.08, .026, .026], [.2, .024, .024], [.24, .032, .032]]), 6);
+      add(foot, tube(THREE, 'z', [[-.045, .03, .028, -.004], [.02, .042, .034, -.002], [.06, .034, .018, -.014], [.068, .01, .006, -.02]]), 7); return { up, lo, foot, x: s * .085, z, ph, front, knee }; });
 // ケンタウロス: 馬の体に人の上半身。立つときは馬の体を斜めに見せ、上半身だけこちらへひねる。攻撃は前脚を上げて踏みつける
 KINDS.C = () => walker({
   rest: { bh: .5, pt: 0, re: 0, bp: .02, ar: .35, al: .35, ae: .75, sp: .4, ta: 0, ah: 0, hy: 0, roll: 0, shut: 0 }, side: .85, beat: [2, .5, .85, 1.7], vmax: 3, sit: .1, hip: .04, knee: 1,
@@ -733,10 +737,104 @@ KINDS.C = () => walker({
     const arms = [1, -1].map(s => { const side = grp(waist); side.position.set(s * .135, .235, .005); const up = grp(side), lo = grp(up); lo.position.z = .15;
       add(up, tube(THREE, 'z', [[-.045, .02, .02], [-.03, .048, .048], [.03, .054, .054], [.15, .036, .036]]), 3); add(lo, tube(THREE, 'z', [[-.01, .036, .036], [.05, .042, .042], [.13, .03, .03], [.16, .042, .04], [.2, .034, .034], [.215, .01, .01]]), 3); return { side, up, lo }; });
     const tail = grp(body); tail.position.set(0, .06, -.39); tail.scale.z = -1; add(tail, tube(THREE, 'z', [[-.02, .02, .02], [.05, .036, .036], [.16, .05, .046], [.27, .03, .03], [.33, .004, .004]]), 4);
-    const legs = [[1, .11, 0, 1, 1], [-1, .11, .5, 1, 1], [1, -.29, .5, 0, -1], [-1, -.29, 0, 0, -1]].map(([s, z, ph, front, knee]) => { const up = grp(root), lo = grp(root), foot = grp(root);
-      add(up, tube(THREE, 'z', front ? [[-.05, .055, .06], [.04, .055, .06], [.24, .032, .034]] : [[-.06, .06, .08], [.05, .066, .09], [.24, .032, .036]]), 5); add(lo, tube(THREE, 'z', [[-.01, .032, .034], [.08, .026, .026], [.2, .024, .024], [.24, .032, .032]]), 6);
-      add(foot, tube(THREE, 'z', [[-.045, .03, .028, -.004], [.02, .042, .034, -.002], [.06, .034, .018, -.014], [.068, .01, .006, -.02]]), 7); return { up, lo, foot, x: s * .085, z, ph, front, knee }; });
+    const legs = hooves(THREE, add, grp, root);
     return { root, body, waist, torso, head, arms, tail, legs };
+  } });
+// クアッガ: 首と体の前半分だけに縞がある馬。立つときは体を斜めに見せ、首をひねってこちらを見る。前脚を浮かせてから噛みつく
+// np=首の上がり、hp=顔の上がり、jw=口の開き、ta=尾の跳ね
+KINDS.Q = () => walker({
+  rest: { bh: .5, pt: 0, re: 0, np: 1.05, hp: -.62, jw: 0, ta: 0, ah: 0, hy: 0, roll: 0, shut: 0 }, side: .95, beat: [2, .42, .8, 1.6], vmax: 3.2, sit: .1, hip: .04, knee: 1,
+  run: { np: .7, hp: -.35, ta: .7 }, wind: { pt: .4, re: .22, np: 1.45, hp: -.3, hy: 0 }, strike: { pt: -.08, np: .35, hp: -.1, jw: 1, hy: 0 }, hit: { pt: .2, re: .1, np: 1.5, hp: .3, jw: .8, ta: .8, hy: -.3, roll: .12 },
+  fall: [{ bh: .3, pt: -.3, np: .5, hp: -.6 }, { bh: .34, roll: 1.4, pt: 0, np: .3, hp: -.3, jw: .5 }], sleep: { bh: .2, np: .35, hp: -.75, shut: 1 },
+  upper({ body, neck, head, jaw, tail }, k, bh) {
+    const w = k.run * Math.sin(k.ph), nod = .1 * k.run * Math.cos(k.ph * 2); body.position.set(0, bh + .03 * k.run * Math.cos(k.ph * 2), 0); body.rotation.set(-k.pt, 0, .03 * w);
+    neck.rotation.set(-(k.np - k.pt + nod), k.hy, 0); head.rotation.x = -(k.hp + k.ah - k.np - nod); jaw.rotation.x = .5 * k.jw; tail.rotation.x = k.ta - 1.2;
+  },
+  cast(G, p) { p(G.body, -.28, .14); p(G.body, -.08, .14); p(G.body, .12, .14); p(G.neck, .18, .08); p(G.head, .06, .07); },
+  ch: 'Q', scale: 1, hand: 2.6, stride: .72, leg: [.24, .24], eye: [.058, .035, .03, .08],
+  col: [[222, 70, 52], [255, 214, 170], [130, 32, 38], [92, 24, 32], [255, 170, 128], [255, 226, 176], [66, 24, 30], [184, 54, 46]],   // 体・縞の明るい所・影・縞の濃い所・鼻先・ひづめ・口と鼻の穴・脚
+  paint: `void main(){ if (h(vO + part) < cut) discard; float c = 0.;
+        if (part < .5) c = vM.y < -.55 ? 4. : vO.z > -.1 + vO.y * .4 ? (sin(vO.z * 56. + abs(vO.y) * 9.) > .05 ? 1. : 3.) : vM.y > .8 && abs(vO.x) < .02 ? 2. : 0.;
+        else if (part < 1.5) c = sin(vO.z * 56.) > .05 ? 1. : 3.;
+        else if (part < 2.5) c = vO.z > .15 ? (vO.z > .175 && abs(abs(vO.x) - .022) < .012 && vO.y > -.012 ? 6. : 1.) : vO.y > .02 && abs(vO.x) < .018 ? 1. : 0.;
+        else if (part < 3.5) c = 4.;
+        else if (part < 4.5) c = sin(vO.z * 74.) > .05 ? 0. : 3.;
+        else if (part < 5.5) c = vO.z > .15 ? 7. : 0.;
+        else if (part < 6.5) c = vO.z > .17 ? 4. : 7.;
+        else if (part < 7.5) c = 5.;
+        else c = 2.;`,
+  build(THREE, add, grp, scene) {
+    const root = grp(scene); root.rotation.order = 'YXZ'; const body = grp(root);
+    add(body, tube(THREE, 'z', [[-.42, .04, .05, .03], [-.38, .12, .125, .015], [-.28, .15, .145, .005], [-.12, .138, .138, -.012], [.04, .138, .14, -.002], [.14, .125, .14, .012], [.2, .085, .1, .03], [.23, .02, .03, .04]]), 0);
+    const neck = grp(body); neck.position.set(0, .05, .14); neck.rotation.order = 'YXZ'; add(neck, tube(THREE, 'z', [[-.08, .09, .11], [.02, .078, .11], [.14, .06, .082], [.26, .052, .066], [.31, .03, .04]]), 1);
+    const mane = grp(neck); mane.position.set(0, .085, 0); add(mane, tube(THREE, 'z', [[-.02, .008, .01, .005], [.04, .018, .05], [.2, .018, .05, -.01], [.33, .016, .045, -.02], [.36, .006, .01, -.02]]), 4);   // 立ったたてがみ
+    const head = grp(neck); head.position.set(0, .01, .27); head.scale.setScalar(1.28);
+    add(head, tube(THREE, 'z', [[-.07, .025, .03], [-.04, .058, .066], [.02, .064, .074], [.08, .05, .058, -.004], [.14, .04, .042, -.01], [.185, .044, .042, -.014], [.21, .03, .028, -.018], [.22, .008, .008, -.02]]), 2);
+    const jaw = grp(head); jaw.position.set(0, -.045, .03); add(jaw, tube(THREE, 'z', [[-.03, .036, .024], [.06, .03, .02], [.13, .03, .018], [.155, .012, .008]]), 3);
+    for (const e of [1, -1]) { const g = grp(head); g.position.set(e * .042, .06, -.035); g.rotation.set(-1.25, e * .25, 0); add(g, tube(THREE, 'z', [[-.01, .02, .014], [.04, .026, .014], [.1, .004, .004]]), 3); }
+    const tail = grp(body); tail.position.set(0, .06, -.4); tail.scale.z = -1; add(tail, tube(THREE, 'z', [[-.02, .02, .02], [.12, .018, .018], [.2, .04, .036], [.3, .024, .024], [.35, .004, .004]]), 8);
+    return { root, body, neck, head, jaw, tail, legs: hooves(THREE, add, grp, root) };
+  } });
+// アクエイター: 宙に浮くくらげ。傘を縮めて進み、下に垂れた足を前へ投げ出して触れる
+// fl=傘の高さ、ln=傘の傾き、pu=傘のすぼまり、sw=足の開き、cu=足の曲がり
+KINDS.A = () => walker({
+  rest: { bh: .5, fl: .52, ln: .1, pu: 0, sw: .12, cu: .1, ah: 0, hy: 0, roll: 0, shut: 0 }, side: .3, beat: [2, .4, .75, 1.6], vmax: 2.2, sit: 0, hip: 0, knee: 1,
+  run: { ln: .32, pu: .35, sw: -.05, cu: -.2 }, wind: { fl: .64, ln: .25, pu: .9, sw: -.12, cu: -.1 }, strike: { fl: .56, ln: -.85, pu: -.25, sw: .3, cu: -.22 }, hit: { fl: .62, ln: -.35, pu: .7, sw: .6, cu: .4, hy: .5 },
+  fall: [{ fl: .5, pu: -.3, sw: .9, cu: .3 }, { fl: .06, ln: .1, pu: -.6, sw: 1.35, cu: .12 }], sleep: { fl: .27, ln: .05, pu: -.1, sw: .85, cu: .55, shut: 1 },
+  upper({ body, bell, head, arms }, k) {
+    const b = .25 * k.run * Math.sin(k.ph * 2), p = k.pu + b, s = 1 - .22 * p; body.position.set(0, k.fl + .03 * b, 0); body.rotation.set(k.ln, 0, 0); bell.scale.set(s, s, 1 + .25 * p); head.rotation.y = k.hy * .6; head.scale.set(s, 1, s);
+    arms.forEach(({ g, segs, d, az }, i) => { const v = .12 * Math.sin(i * 2.3 + k.hy * 4 + k.ph); g.position.set(Math.sin(az) * d * s, .01, Math.cos(az) * d * s); segs[0].rotation.x = Math.PI / 2 - k.sw * (d > .1 ? 1 : .5) + v; segs[1].rotation.x = -k.cu - v * 1.6; segs[2].rotation.x = -k.cu * 1.4 + v * 2; });
+  },
+  cast(G, p) { p(G.body, 0, .24); for (const a of G.arms) p(a.segs[2], .06, .03); },
+  ch: 'A', scale: 1, hand: 2.8, stride: .6, leg: [.1, .1], thin: [0, 1, 2, 4], eye: [.12, .105, .262, .1],
+  col: [[232, 72, 58], [255, 150, 112], [160, 38, 50], [255, 222, 190], [255, 128, 96], [206, 66, 66], [120, 28, 44], [255, 190, 150]],   // 傘・傘の斑・傘の筋・ふち・内の足・外の足・傘の裏・足の先
+  paint: `void main(){ if (h(vO + part) < cut) discard; float c = 0.;
+        if (part < .5) { float a = atan(vO.y, vO.x), rr = sin(a * 8.); c = vO.z < .035 ? (rr > -.2 ? 3. : 4.) : vO.z > .13 && sin(a * 5. + vO.z * 30.) * sin(vO.z * 60.) > .35 ? 1. : rr > .9 ? 2. : 0.; }
+        else if (part < 1.5) c = 6.;
+        else if (part < 2.5) c = sin(vO.z * 80.) > .5 ? 7. : 4.;
+        else if (part < 3.5) c = sin(vO.z * 80.) > .5 ? 4. : 5.;
+        else c = 7.;`,
+  build(THREE, add, grp, scene) {
+    const root = grp(scene); root.rotation.order = 'YXZ'; const body = grp(root), bell = grp(body), head = grp(body), up = grp(bell); up.rotation.x = -Math.PI / 2;
+    add(up, tube(THREE, 'z', [[-.03, .31, .31], [0, .335, .335], [.05, .325, .325], [.13, .28, .28], [.2, .205, .205], [.25, .11, .11], [.268, .015, .015]]), 0);
+    add(up, tube(THREE, 'z', [[-.03, .31, .31], [.03, .2, .2], [.05, .02, .02]]), 1);
+    const arms = [...Array.from({ length: 9 }, (_, i) => [i / 9 * Math.PI * 2 + .2, .26, .16, .017, 3]), ...[.5, 2.6, 4.7].map(a => [a, .06, .15, .036, 2])].map(([az, d, len, w, part]) => {
+      const g = grp(body); g.rotation.y = az; let q = g; const segs = [0, 1, 2].map(i => { const n = grp(q); if (i) n.position.z = len; const e = w * (1 - i * .22); add(n, tube(THREE, 'z', [[-.01, e, e], [len * .5, e * 1.15, e * 1.15], [len + .005, e * .8, e * .8]]), i > 1 ? 4 : part); q = n; return n; }); return { g, segs, d, az }; });
+    return { root, body, bell, head, arms, legs: [] };
+  } });
+// ニンフ: 足まで隠れる長い衣と、背に流れる長い髪。床を滑るように近づき、片手を差し伸べて物を取る
+// ln=体の傾き、hr=髪のなびき
+KINDS.N = () => walker({
+  rest: { bh: .5, dn: 0, ln: 0, ar: .5, al: 1.15, ae: .7, sp: 1.05, hr: .25, tl: .14, ah: 0, hy: 0, roll: 0, shut: 0 }, side: .4, beat: [1.1, .3, .55, 1.4], vmax: 3, sit: 0, hip: 0, knee: 1,
+  run: { ln: .2, ar: .3, al: .3, sp: .7, hr: .9 }, wind: { ln: -.1, ar: 1.7, al: 2.1, ae: 1.1, sp: .8, hr: .2 }, strike: { ln: .3, ar: 1.3, al: 1.6, ae: .02, sp: .2, hr: .7, tl: -.2 }, hit: { ln: -.28, ar: 1.6, al: 2, ae: .8, sp: .9, hr: -.2, hy: .5, tl: .4, roll: .15 },
+  fall: [{ dn: .22, ln: -.2, ar: 1.4, al: 1.8, tl: .4 }, { dn: .1, roll: 1.4, ln: 0, ar: 2, al: .8, ae: .3, hr: .4 }], sleep: { dn: .3, ln: .12, ar: .5, al: .5, ae: 1, sp: .35, tl: .45, ah: -.4, shut: 1 },
+  upper({ body, skirt, waist, head, hair, arms }, k) {
+    const w = k.run * Math.sin(k.ph); body.rotation.set(k.ln * .5, 0, .05 * w); skirt.scale.set(1 + k.dn * 1.1, 1 - k.dn * 1.9, 1 + k.dn * 1.1);
+    waist.position.y = .47 * (1 - k.dn * 1.9); waist.rotation.set(k.ln * .7, .15 * w, 0); head.rotation.set(-k.ah - k.ln, k.hy, k.tl); hair[0].rotation.set(Math.PI / 2 + .12 + k.hr * .7, .62 * (1 - k.dn * 2), 0, 'ZXY'); hair[1].rotation.x = -.18 + k.hr * .35 + .15 * w;
+    arms.forEach(({ side, up, lo }, i) => { side.rotation.z = (i ? -1 : 1) * k.sp; up.rotation.x = Math.PI / 2 - (i ? k.al : k.ar) - k.ln; lo.rotation.x = -k.ae; });
+  },
+  cast(G, p) { p(G.body, 0, .2); p(G.waist, 0, .12); p(G.head, 0, .09); for (const a of G.arms) p(a.lo, .1, .04); },
+  ch: 'N', scale: 1.02, hand: 2.7, stride: .6, leg: [.1, .1], eye: [.036, .006, .074, .07],
+  col: [[226, 66, 62], [255, 204, 172], [146, 34, 50], [255, 206, 96], [255, 132, 120], [255, 236, 214], [198, 132, 58], [124, 212, 140]],   // 衣・肌・衣のひだの影・髪・衣の明るい所・すそと帯・髪の影・花の冠の葉
+  paint: `void main(){ if (h(vO + part) < cut) discard; float c = 0.;
+        if (part < .5) { float f = sin(atan(vO.y, vO.x) * 7. + vO.z * 6.); c = vO.z < .035 ? 5. : f > .55 ? 4. : f < -.6 ? 2. : 0.; }
+        else if (part < 1.5) c = vO.z < .03 ? 5. : vO.z > .235 ? 1. : abs(vO.x) > .075 ? 2. : 0.;
+        else if (part < 2.5) c = vO.y > .05 && vO.y < .072 ? (sin(vO.x * 130.) > .2 ? 5. : 7.) : vO.y > .04 || vO.z < .0 || abs(vO.x) > .062 ? 3. : 1.;
+        else if (part < 3.5) c = sin(vO.x * 120. + vO.z * 12.) > .35 ? 6. : 3.;
+        else if (part < 4.5) c = vO.z > .1 ? 4. : 0.;
+        else c = 1.;`,
+  build(THREE, add, grp, scene) {
+    const root = grp(scene); root.scale.setScalar(1.02); root.rotation.order = 'YXZ'; const body = grp(root), skirt = grp(body), sk = grp(skirt); sk.rotation.x = -Math.PI / 2;
+    add(sk, tube(THREE, 'z', [[.004, .25, .22], [.05, .225, .2], [.16, .17, .15], [.3, .128, .112], [.42, .104, .09], [.5, .085, .072]]), 0);
+    const waist = grp(body), torso = grp(waist); torso.rotation.x = -Math.PI / 2;
+    add(torso, tube(THREE, 'z', [[-.03, .088, .075], [.03, .082, .07], [.12, .096, .076], [.19, .12, .072], [.235, .1, .058], [.265, .038, .034], [.36, .03, .03]]), 1);
+    const head = grp(waist); head.position.set(0, .415, .012); head.scale.setScalar(1.12);
+    add(head, tube(THREE, 'z', [[-.085, .03, .03, .008], [-.06, .074, .08, .006], [0, .086, .094], [.045, .07, .08, -.004], [.072, .044, .054, -.01], [.084, .012, .014, -.012]]), 2);
+    const h1 = grp(head); h1.position.set(0, .03, -.055); add(h1, tube(THREE, 'z', [[-.05, .05, .03], [0, .086, .046], [.12, .076, .044], [.24, .07, .036]]), 3);
+    const h2 = grp(h1); h2.position.z = .23; add(h2, tube(THREE, 'z', [[-.01, .07, .036], [.1, .068, .032], [.2, .046, .024], [.27, .008, .008]]), 3);
+    const arms = [1, -1].map(s => { const side = grp(waist); side.position.set(s * .115, .205, 0); const up = grp(side), lo = grp(up); lo.position.z = .15;
+      add(up, tube(THREE, 'z', [[-.03, .03, .03], [.02, .038, .038], [.1, .054, .054], [.145, .064, .064], [.15, .026, .026]]), 4); add(lo, tube(THREE, 'z', [[-.01, .03, .03], [.1, .027, .027], [.15, .022, .022], [.175, .032, .018], [.225, .012, .008]]), 5); return { side, up, lo }; });
+    return { root, body, skirt, waist, head, hair: [h1, h2], arms, legs: [] };
   } });
 
 // ---------------------------------------------------------------------------

@@ -9,20 +9,20 @@ body{display:flex;flex-direction:column}
 #v3,#v3t,#v3fx{position:absolute;inset:0;width:100%!important;height:100%!important;pointer-events:none}
 #v3hurt,#v3blind,#v3compass{display:none}
 #lab{position:absolute;left:10px;top:calc(8px + env(safe-area-inset-top));z-index:3;font-size:16px;color:#f0c652;pointer-events:none}
-#ui,#ui2{display:grid;gap:6px;padding:8px 8px 0;max-width:640px;width:100%;box-sizing:border-box;margin:0 auto}#ui{grid-template-columns:repeat(6,1fr)}#ui2{grid-template-columns:repeat(5,1fr);padding-bottom:calc(10px + env(safe-area-inset-bottom))}#ui2 button{font-size:14px;padding:0}
+#ui,#ui2{display:grid;gap:6px;padding:8px 8px 0;max-width:640px;width:100%;box-sizing:border-box;margin:0 auto}#ui{grid-template-columns:repeat(7,1fr)}#ui2{grid-template-columns:repeat(5,1fr);padding-bottom:calc(10px + env(safe-area-inset-bottom))}#ui2 button{font-size:14px;padding:0}
 button{font:700 16px "BIZ UDGothic",monospace;height:48px;background:#222830;color:#c8ccd1;border:1px solid #2c333c;border-radius:8px;touch-action:manipulation}
 button.on{border-color:#f0c652;color:#f0c652}
 </style></head><body>
 <div id="box"><canvas id="v3"></canvas><div id="lab"></div></div>
-<div id="ui" class="k"><button data-m="K">K</button><button data-m="E">E</button><button data-m="B">B</button><button data-m="S">S</button><button data-m="H">H</button><button data-m="I">I</button><button data-m="R">R</button><button data-m="O">O</button><button data-m="Z">Z</button><button data-m="L">L</button><button data-m="C">C</button></div>
+<div id="ui" class="k"><button data-m="K">K</button><button data-m="E">E</button><button data-m="B">B</button><button data-m="S">S</button><button data-m="H">H</button><button data-m="I">I</button><button data-m="R">R</button><button data-m="O">O</button><button data-m="Z">Z</button><button data-m="L">L</button><button data-m="C">C</button><button data-m="Q">Q</button><button data-m="A">A</button><button data-m="N">N</button></div>
 <div id="ui2"><button id="walk">近づく</button><button data-a="bite">攻撃</button><button data-a="hit">当てる</button><button data-a="kill">倒す</button><button data-a="sleep">眠る</button></div>
 <script type="module">
 // 立体の敵の見本。ゲーム本体の描き方（../web3d/r3d.js）をそのまま使う
 if (new URLSearchParams(location.search).get('mon3d') !== '1') history.replaceState(null, '', '?mon3d=1');
-const r = await import('../web3d/r3d.js?v=3d-1.99'), $ = s => document.querySelectorAll(s);
+const r = await import('../web3d/r3d.js?v=3d-2.00'), $ = s => document.querySelectorAll(s);
 const ROOM = [[4, 22, '-----+-----'], [5, 22, '|.........|'], [6, 22, '|.........|'], [7, 22, '|.........|'], [8, 22, '|.........|'], [9, 22, '|.........|'], [10, 22, '-----------']], ME = [8, 27], FOE = [7, 27];
-const NAME = { K: 'ケストレル', E: 'エミュー', B: 'バット', S: 'スネーク', H: 'ホブゴブリン', I: 'アイスモンスター', R: 'ラトルスネーク', O: 'オーク', Z: 'ゾンビ', L: 'レプラコーン', C: 'ケンタウロス' };
-let ch = 'Z', at = FOE, sleep = 0, alive = true, busy = false;
+const NAME = { K: 'ケストレル', E: 'エミュー', B: 'バット', S: 'スネーク', H: 'ホブゴブリン', I: 'アイスモンスター', R: 'ラトルスネーク', O: 'オーク', Z: 'ゾンビ', L: 'レプラコーン', C: 'ケンタウロス', Q: 'クアッガ', A: 'アクエイター', N: 'ニンフ' };
+let ch = 'Q', at = FOE, sleep = 0, alive = true, busy = false;
 const show = () => {
   const g = Array.from({ length: 24 }, () => Array(80).fill(null)); ROOM.forEach(([y, x, s]) => [...s].forEach((c, i) => { g[y][x + i] = [c, 0]; }));
   if (alive) g[at[0]][at[1]] = [ch, 2]; g[ME[0]][ME[1]] = ['@', 0]; [...'階:3 HP:12(12)'].forEach((c, i) => { g[23][i] = [c, 0]; });
