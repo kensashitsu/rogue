@@ -8,11 +8,11 @@
 //   - セーブ・スコア・言語設定のファイルを端末内（localStorage）に保存する
 // を受け持つ。
 
-import * as r3d from './r3d.js?v=3d-2.15';   // ?v= は下の VERSION と揃える。付けないと、ブラウザが古い r3d.js を 10 分ほど使い続け、版番号だけ新しくなることがあった（2026-10-26）
+import * as r3d from './r3d.js?v=3d-2.16';   // ?v= は下の VERSION と揃える。付けないと、ブラウザが古い r3d.js を 10 分ほど使い続け、版番号だけ新しくなることがあった（2026-10-26）
 
 import * as snd from './sound.js?v=3d-1.80';   // 音（?v= は VERSION と揃える）
 
-const VERSION = '3d-2.15';   // 画面右上に出す版番号。iPhone に新しい版が届いたか確かめる用。公開のたびに上げる
+const VERSION = '3d-2.16';   // 画面右上に出す版番号。iPhone に新しい版が届いたか確かめる用。公開のたびに上げる
 const W = 80, H = 24, KEYQ = 64;
 
 // URL の末尾に #debug を付けて開くと、操作の出来事を画面の下に出す（実機で原因を調べる用）
@@ -918,46 +918,53 @@ function paintCode(ctx, line, x, y, a) {
   if (body !== t) { ctx.fillStyle = `rgba(125,134,144,${a * 0.8})`; ctx.fillText(t.slice(cm), x + ctx.measureText(body).width, y); }
 }
 
-// 読み込みの間、立体の敵が字で打ち出され、動き出す（2026-12-29 ユーザー発案。前はソースコードを流していた。
-// 知らない人には故障や怪しい画面に見えかねないため）。動きは前もって記録した字のコマ（cover.json）を再生するだけ。
-// 3D を描くと、起動中のスマホで Python の読み込みと取り合いになるので計算しない。cover.json は Desktop/rogue-snake/cap.mjs で作る
+// 読み込みの間、立体の敵が字で打ち出されながら動く（2026-12-29 ユーザー発案。前はソースコードを流していた。
+// 知らない人には故障や怪しい画面に見えかねないため）。動きは前もって記録した字のコマ（cover/<字><場面>.json）を再生するだけ。
+// 3D を描くと、起動中のスマホで Python の読み込みと取り合いになるので計算しない。コマは Desktop/rogue-snake/cap78.mjs で作る。
+// 場面は 0 = 奥から駆け寄って襲う、1 = 目の前で襲う（ドラゴンは炎）、2 = 斬られて崩れる。読み込みは速いと 3 秒ほどなので、
+// 打ち終わりを待たずに動かす。敵は 26 種を一巡するまで同じものを出さない（いつもドラゴンだと単調だった）
 const PAL_CH = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!#$%&()*+,-./:;<=>?@[]^_{|}';   // cover.json の色の字（cap.mjs の CH と同じ）
 const coverMon = (() => {
-  const cv = $('coverMon'), ctx = cv.getContext('2d'), TYPE = 1100, GONE = 380;   // 打ち出す間・消す間
-  let data = null, mons = [], at = 0, t0 = 0, raf = 0, bar = 0, goal = 0, barAt = 0;
-  fetch('cover.json?v=' + VERSION).then(q => q.json()).then(d => {
-    data = d;
-    mons = d.mons.map(m => {   // コマを升の並びにほどく（~ は前のコマと同じ、数字は続く数）
-      let prev = null; const n = m.w * m.h;
-      const f = m.f.map(([s, ...e]) => {
+  const cv = $('coverMon'), ctx = cv.getContext('2d'), TYPE = 700, GONE = 260, KEY = 'rogue3d-cover';   // 打ち出す間・消す間
+  let cur = null, next = null, t0 = 0, raf = 0, bar = 0, goal = 0, barAt = 0;
+  function pick() {   // 混ぜた 26 種の列から 1 つ取り、残りを覚えておく（次に開いたときは続きから）
+    let bag = ''; try { bag = (localStorage.getItem(KEY) || '').replace(/[^A-Z]/g, ''); } catch { /* 覚えられなくても進む */ }
+    if (!bag) bag = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map(c => [Math.random(), c]).sort((a, b) => a[0] - b[0]).map(q => q[1]).join('');
+    try { localStorage.setItem(KEY, bag.slice(1)); } catch { /* 同上 */ }
+    return bag[0];
+  }
+  async function load() {
+    try {
+      const clip = Math.random() < 0.5 ? 0 : Math.random() < 0.6 ? 1 : 2, m = await (await fetch(`cover/${pick()}${clip}.json?v=${VERSION}`)).json();
+      let prev = null; const n = m.w * m.h;   // コマを升の並びにほどく（~ は前のコマと同じ、数字は続く数）
+      m.f = m.f.map(([s, ...e]) => {
         const a = new Array(n); let i = 0;
         for (const [, k, c] of s.matchAll(/(\d*)([^\d])/g)) for (let q = +k || 1; q--; i++) a[i] = c === '~' ? prev[i] : c;
         prev = a; return { a, e };
       });
-      const col = {}; m.pal.forEach((p, i) => { col[PAL_CH[i]] = [`rgb(${[1, 3, 5].map(q => Math.min(255, Math.round(parseInt(p.slice(q, q + 2), 16) * 1.4)))})`, p[0] === '1' ? m.ch.toLowerCase() : m.ch]; });
-      return { ...m, f, col };
-    });
-  }).catch(e => console.warn(e));   // 読めなくても題字と棒だけで進む
+      m.col = {}; m.pal.forEach((p, i) => { m.col[PAL_CH[i]] = [`rgb(${[1, 3, 5].map(q => Math.min(255, Math.round(parseInt(p.slice(q, q + 2), 16) * 1.4)))})`, p[0] === '2' ? '*' : p[0] === '1' ? m.ch.toLowerCase() : m.ch]; });
+      return m;
+    } catch (e) { console.warn(e); return null; }   // 読めなくても題字と棒だけで進む
+  }
   function step(now) {
     raf = requestAnimationFrame(step);
     if (now - barAt > 100) {   // 進み具合: 届いた分まで進め、次の節目までは少しずつ近づける
       barAt = now; bar += (goal - bar) * 0.035;
       const n = Math.round(bar * 20); $('coverBar').textContent = '[' + '#'.repeat(n) + '-'.repeat(20 - n) + ']';
     }
-    if (!mons.length) return;
-    if (!t0) t0 = now;
-    const m = mons[at], play = m.f.length / data.fps * 1000; let t = now - t0;
-    if (t > TYPE + play + GONE) { at = (at + 1) % mons.length; t0 = now; return; }
-    draw(m, t, play);
+    if (!cur) { if (!next) return; cur = next; next = null; t0 = now; load().then(m => { next = m; }); }
+    const play = cur.f.length / cur.fps * 1000, t = now - t0;
+    if (t > play + GONE) { if (next) cur = null; return; }
+    draw(cur, t, play);
   }
   function draw(m, t, play) {
     const dpr = Math.min(devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight;
     if (!w || !h) return;
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
-    const ch = Math.min((h - 26) / m.h, w / m.w * 2, 15), cw = ch / 2, x0 = (w - m.w * cw) / 2, y0 = h - 26 - m.h * ch;
-    const i = Math.max(0, Math.min(m.f.length - 1, Math.floor((t - TYPE) / 1000 * data.fps))), { a, e } = m.f[i];
-    const k = Math.min(1, t / TYPE), g = Math.max(0, (t - TYPE - play) / GONE);   // k: 打ち出し、g: 消していく
+    const ch = Math.min((h - 26) / m.h, w / m.w * 2), cw = ch / 2, x0 = (w - m.w * cw) / 2, y0 = h - 26 - m.h * ch;
+    const i = Math.max(0, Math.min(m.f.length - 1, Math.floor(t / 1000 * m.fps))), { a, e } = m.f[i];
+    const k = Math.min(1, t / TYPE), g = Math.max(0, (t - play) / GONE);   // k: 打ち出し、g: 消していく
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `700 ${ch * 0.98}px ${CODE_FONT}`;
     const pen = [];
     for (let y = 0; y < m.h; y++) {
@@ -967,15 +974,15 @@ const coverMon = (() => {
       if (x1 > 0 && x1 < m.w) pen.push([x1, y]);
       if (g > 0 && from < m.w) pen.push([from, y]);
     }
-    if (k >= 1 && !g) { ctx.font = `700 ${ch * 2.4}px ${CODE_FONT}`; ctx.fillStyle = '#ffe08a'; for (let q = 0; q < e.length; q += 3) ctx.fillText(e[q + 2], x0 + (e[q] + 0.5) * cw, y0 + (e[q + 1] + 0.7) * ch); }
+    if (k > 0.6 && !g) { ctx.font = `700 ${ch * 2.4}px ${CODE_FONT}`; ctx.fillStyle = '#ffe08a'; for (let q = 0; q < e.length; q += 3) ctx.fillText(e[q + 2], x0 + (e[q] + 0.5) * cw, y0 + (e[q + 1] + 0.7) * ch); }
     ctx.fillStyle = 'rgba(240,198,82,.8)'; for (const [x, y] of pen) ctx.fillRect(x0 + x * cw, y0 + y * ch, cw, ch);
     ctx.font = `700 13px ${CODE_FONT}`; ctx.fillStyle = '#c8ccd1';   // 名前も打つ
-    const s = `${m.ch}  ${m.name[lang === 'ja' ? 0 : 1]}`; ctx.fillText(g ? '' : s.slice(0, Math.floor(Math.max(0, t - TYPE * 0.6) / 45)), w / 2, h - 10);
+    const s = `${m.ch}  ${m.name[lang === 'ja' ? 0 : 1]}`; ctx.fillText(g ? '' : s.slice(0, Math.floor(Math.max(0, t - 150) / 35)), w / 2, h - 10);
   }
   return {
-    start() { if (!raf) { cv.hidden = $('coverBar').hidden = false; raf = requestAnimationFrame(step); } },
+    start() { if (!raf) { load().then(m => { next = m; }); cv.hidden = $('coverBar').hidden = false; raf = requestAnimationFrame(step); } },
     progress(v) { goal = Math.max(goal, v); },
-    stop() { cancelAnimationFrame(raf); raf = 0; cv.hidden = $('coverBar').hidden = true; cv.width = cv.height = 0; mons = []; },   // 大きなキャンバスは手放す（iPhone はメモリが厳しい）
+    stop() { cancelAnimationFrame(raf); raf = 0; cv.hidden = $('coverBar').hidden = true; cv.width = cv.height = 0; cur = next = null; },   // 大きなキャンバスは手放す（iPhone はメモリが厳しい）
   };
 })();
 
