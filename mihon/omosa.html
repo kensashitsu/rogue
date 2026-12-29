@@ -16,6 +16,11 @@ button{font:700 15px "BIZ UDGothic",monospace;height:48px;background:#222830;col
 </style></head><body>
 <div id="box"><canvas id="v3"></canvas></div>
 <div id="ui"><div id="st"></div><div id="out"></div><div id="bt"><button id="go">測る（約25秒）</button><button id="long">3分続けて測る</button></div></div>
+<script>
+// 止まった訳を画面に出す（実機では開発者用の画面が見られない）
+const oops = m => { document.getElementById('st').textContent = 'エラー: ' + m; };
+addEventListener('error', e => oops(e.message)); addEventListener('unhandledrejection', e => oops(e.reason && e.reason.message || e.reason));
+</script>
 <script type="module">
 // 立体の敵の重さを実機で測る。ゲーム本体の描き方（../web3d/r3d.js）をそのまま使い、本体で起こる最悪（立体は同時に 5 匹まで・mon3d.js の MAX_NEAR）を並べる。
 // 測るのは 1 秒に何回描き直せたか（上限は本体と同じ 30 回）と、いちばん長く止まった時間。板は動きがないと描き直しを休むので、この数では比べられない
@@ -34,26 +39,26 @@ const beat = (s, n) => [...s].forEach((c, i) => { const [y, x] = CELLS[i]; if (c
 async function measure(s, sec, tick) {   // 絶えず攻撃と炎を出させて、sec 秒のあいだ数える
   show(s); let n = 0; beat(s, n++); const q = setInterval(() => beat(s, n++), 1100); await wait(2000);
   const t0 = performance.now(), parts = []; at.length = 0; let hid = document.hidden;
-  while (performance.now() - t0 < sec * 1000) { await wait(500); hid ||= document.hidden; tick?.(sec - (performance.now() - t0) / 1000); }
+  while (performance.now() - t0 < sec * 1000) { await wait(500); hid ||= document.hidden; const w = performance.now(), from = Math.max(t0, w - 2000); tick?.(sec - (w - t0) / 1000, at.filter(t => t >= from).length / ((w - from) / 1000)); }
   clearInterval(q); const t1 = performance.now(), a = at.filter(t => t <= t1); let gap = 0; for (let i = 1; i < a.length; i++) gap = Math.max(gap, a[i] - a[i - 1]);
   const rate = (from, to) => a.filter(t => t >= from && t < to).length / ((to - from) / 1000);
   return { fps: rate(t0, t1), gap, first: rate(t0, t0 + 15000), last: rate(t1 - 15000, t1), hid };
 }
 const f1 = v => v.toFixed(1);
 function table(d) {
-  const w = d[2];
-  $('out').innerHTML = `<table><tr><th>場面</th><th>毎秒の描き直し</th><th>最長の止まり</th></tr>${SCENES.map(([n], i) => `<tr><td>${n}</td><td>${f1(d[i].fps)}回</td><td>${(d[i].gap / 1000).toFixed(2)}秒</td></tr>`).join('')}</table>`
-    + `判定（上限は毎秒30回）: ${d.some(v => v.hid) ? '途中で画面が隠れたので、測り直してください' : w.fps >= 24 ? '最悪の場面でも軽い' : w.fps >= 15 ? '最悪の場面だけ少しカクつく' : '最悪の場面は重い'}`;
+  const w = d[2], v = i => d[i] ? `<td>${f1(d[i].fps)}回</td><td>${(d[i].gap / 1000).toFixed(2)}秒</td>` : '<td>-</td><td>-</td>';
+  $('out').innerHTML = `<table><tr><th>場面</th><th>毎秒の描き直し</th><th>最長の止まり</th></tr>${SCENES.map(([n], i) => `<tr><td>${n}</td>${v(i)}</tr>`).join('')}</table>`
+    + (!w ? '' : `判定（上限は毎秒30回）: ${d.some(v => v.hid) ? '途中で画面が隠れたので、測り直してください' : w.fps >= 24 ? '最悪の場面でも軽い' : w.fps >= 15 ? '最悪の場面だけ少しカクつく' : '最悪の場面は重い'}`);
 }
 const busy = b => { $('go').disabled = $('long').disabled = b; };
 r.init($('v3')); r.effect({ type: 'rooms', rooms: [[4, 22, 10, 32, 0]] }); show('D'); for (let i = 0; i < 8 && r.getFacing() !== 0; i++) r.turn(1);
 $('go').onclick = async () => {
-  busy(true); $('out').textContent = ''; const d = [];
-  for (const [n, s] of SCENES) d.push(await measure(s, 6, l => { $('st').textContent = `${n} … 残り${Math.max(0, Math.ceil(l))}秒`; }));
+  busy(true); const d = []; table(d);
+  for (const [n, s] of SCENES) { $('st').textContent = `${n} … 準備中`; d.push(await measure(s, 6, (l, f) => { $('st').textContent = `${n} … 今 ${f1(f)}回/秒`; })); table(d); }
   table(d); $('st').textContent = '測定が終わりました'; busy(false); window.done = 1;
 };
 $('long').onclick = async () => {
-  busy(true); $('out').textContent = ''; const v = await measure('DMXJU', 180, l => { $('st').textContent = `立体5匹を続けて表示 … 残り${Math.max(0, Math.ceil(l))}秒`; });
+  busy(true); $('out').textContent = ''; const v = await measure('DMXJU', 180, (l, f) => { $('st').textContent = `5匹 … 今 ${f1(f)}回/秒・残り${Math.max(0, Math.ceil(l))}秒`; });
   $('st').textContent = v.hid ? '途中で画面が隠れたので、測り直してください' : '3分の測定が終わりました'; $('out').innerHTML = `<table><tr><td>最初の15秒</td><td>${f1(v.first)}回/秒</td></tr><tr><td>最後の15秒</td><td>${f1(v.last)}回/秒</td></tr><tr><td>最長の止まり</td><td>${(v.gap / 1000).toFixed(2)}秒</td></tr></table>最後が大きく下がっていれば、熱で遅くなっています`; busy(false); window.done = 1;
 };
 window.ready = 1;
