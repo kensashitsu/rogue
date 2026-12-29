@@ -1305,7 +1305,7 @@ function armPose(A, hit, t, sx) {   // sx: 縦長の画面では、手元を内�
   const h = v(1); h[0] *= sx; return { h, d: d.map(x => x / l) };
 }
 
-const NEAR = 3.6, KEEP = 3.95, MAX_NEAR = 5, W = 80;   // 立体で描く近さ、いったん立体になった敵を板に戻す遠さ、同時に立体で描く数
+const NEAR = 12, KEEP = 12.5, MAX_NEAR = 5, W = 80;   // 立体で描く近さ、いったん立体になった敵を板に戻す遠さ、同時に立体で描く数
 const FG = 128, FW = 8;   // 床の影の格子の細かさと広さ（自分の周り）
 export function create(THREE) {
   const scene = new THREE.Scene(), pool = {}, floorS = new Float32Array(FG * FG);
