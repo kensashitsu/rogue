@@ -105,7 +105,7 @@ export function init(canvas) {
   ({ hwalls, vwalls, rocks, floors, dirts, doors, ceils } = meshes);
   scene.add(glyphGroup);
   resize();
-  if (MON3D) import('./mon3d.js?v=3d-2.13').then(m => { M3 = m.create(THREE); resize(); }).catch(e => console.warn(e));
+  if (MON3D) import('./mon3d.js?v=3d-2.14').then(m => { M3 = m.create(THREE); resize(); }).catch(e => console.warn(e));
   // 触ったら炎の揺らぎを再び動かす（止まっていれば描き直して再開）
   const wake = () => { const idle = !flickTimer; activeAt = performance.now(); if (idle) draw(); };
   for (const ev of ['pointerdown', 'touchstart', 'keydown']) addEventListener(ev, wake, { capture: true, passive: true });
@@ -2367,7 +2367,35 @@ function watchHp(grid) {
   fx.lastHp = hp;
 }
 
-const fxActive = now => fx.breaths.length || !!fx.burn || !!fx.gaze || !!fx.frost || transActive(now) || now - fx.shakeT0 < SHAKE_MS || fx.hits.length || fx.nums.length || fx.debris.length || fx.pops.length || fx.trail.length || !!fx.swing || !!fx.toss || fx.lunges.length || fx.claws.length || moodActive() || !!(M3 && M3.busy());
+const fxActive = now => fx.breaths.length || !!fx.burn || !!fx.gaze || !!fx.frost || transActive(now) || now - fx.shakeT0 < SHAKE_MS || fx.hits.length || fx.nums.length || fx.debris.length || fx.pops.length || fx.trail.length || !!fx.swing || !!fx.toss || fx.lunges.length || fx.claws.length || moodActive() || !!typing || !!(M3 && M3.busy());
+// 新しい階に着いたとき、目の前の景色を端末に字で打ち出す（2026-12-29 ユーザー発案。前はソースコードが流れていた）。
+// 先に輪郭の線を左上から打ち、追いかけて各行を左から右へ埋める。見せるのは着いたときに見える景色だけ（階段や部屋の場所は明かさない）
+let typing = null;
+export function typeIn(ms) { typing = { t0: performance.now(), ms }; trans.how = null; trans.fadeT0 = -1e9; startFx(); }
+function drawTyping(now) {   // 描き終えた画面の、まだ打っていない所を黒で隠す
+  const k = (now - typing.t0) / typing.ms, C = tcols, R = trows;
+  if (k >= 1) { typing = null; return; }
+  let total = 0, n = 0, pen = null; for (let i = 0; i < C * R; i++) if (lineOut.ch[i]) total++;
+  const heads = [], lead = total < 40 ? 0 : 0.22;   // lead: 輪郭だけを先に打つ間（暗い部屋では線がほとんど無いので、すぐ埋め始める）
+  for (let y = 0; y <= R; y++) {
+    const j = (y * 0.618 + (y * y % 7) * 0.31) % 1;   // 行ごとに、打ち始めと速さをばらつかせる
+    const p = Math.max(0, Math.min(1, ((k - lead) / (0.98 - lead) - y / R * 0.5 - j * 0.14) / (0.24 + (1 - j) * 0.12))), x = Math.floor(p * C); heads.push(x);
+    if (x < C) { tctx.fillStyle = '#000'; tctx.fillRect(x * tcw, y * tch, (C - x) * tcw + 1, tch + 1); }
+  }
+  tctx.font = `400 ${fpx(tch * 0.94)}px "BIZ UDGothic", monospace`; tctx.textAlign = 'center'; tctx.textBaseline = 'middle';
+  const upto = Math.min(1, k / 0.4) * total;
+  tctx.fillStyle = tone ? `rgb(${tone.line})` : '#8fb3ff';
+  for (let i = 0; i < C * R && n < upto; i++) {
+    if (!lineOut.ch[i]) continue;
+    n++; const x = i % C, y = (i - x) / C; pen = [x, y];
+    if (x >= heads[y]) tctx.fillText(lineOut.ch[i][0], (x + 0.5) * tcw, (y + 0.54) * tch);
+  }
+  tctx.fillStyle = '#f0c652';   // 打っている所のカーソル
+  if (pen && n < total) tctx.fillRect((pen[0] + 1) * tcw, pen[1] * tch, tcw, tch);
+  tctx.globalAlpha = 0.75;
+  heads.forEach((x, y) => { if (x > 0 && x < C && y < R) tctx.fillRect(x * tcw, y * tch, tcw, tch); });
+  tctx.globalAlpha = 1;
+}
 function startFx() {
   if (fxRunning) return;
   fxRunning = true;
@@ -2878,6 +2906,7 @@ function draw() {
   camera.updateMatrixWorld();
   jitterSprites(now, true);
   drawTerm();
+  if (typing) drawTyping(now);
   if (M3 && !fxRunning && M3.busy()) startFx();   // 立体の敵が動いている間は描き続ける
   jitterSprites(now, false);
   drawFx(now);

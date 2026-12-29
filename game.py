@@ -387,18 +387,19 @@ class Game:
                     ui.add_message(tr('Welcome back!  (Floor {floor})', floor=self.floor))
                     self._is_loaded = False
                 # 3D 版へ、この階の隠し扉の場所を知らせる（近くで見ると壁が少し違って見える。意図的な改変）
+                newlevel_ms = 0
                 if getattr(self, '_secrets_sent', None) is not self.dungeon:
                     self._secrets_sent = self.dungeon
-                    # 3D 版: 階を作るコードが端末に流れる演出（出来た階の部屋・モンスター・物・罠の数を添える）
+                    # 3D 版: 着いた所の景色を、端末に字で打ち出す演出。下で部屋・罠・モンスターの様子を知らせ終えてから待つ
                     hello = {}
                     if getattr(self, '_hello', False):   # 新しく始めた最初の階だけ（続きから・階段では出さない）
                         self._hello = False
                         lines, ja = ui.greeting_lines(self._player_name)
                         hello = {'hello': lines + ([ja] if ja else []), 'hello_ja': bool(ja)}
-                    ms = 2700 if hello else 1300
-                    await ui.effect_wait('newlevel', ms, dur=ms, depth=self.floor, **hello,
-                                   rooms=sum(1 for r in self.dungeon.rooms if not r.is_gone),
-                                   mons=len(self.monsters), items=len(self.floor_items), traps=len(self.dungeon.traps))
+                    newlevel_ms = 3300 if hello else 1500
+                    ui.effect('newlevel', dur=newlevel_ms, depth=self.floor, **hello,
+                              rooms=sum(1 for r in self.dungeon.rooms if not r.is_gone),
+                              mons=len(self.monsters), items=len(self.floor_items), traps=len(self.dungeon.traps))
                     ui.effect('secrets', cells=[[y, x] for y, row in enumerate(self.dungeon.map)
                                                 for x, t in enumerate(row) if t.flags & F_SECRETDOOR])
                     # 部屋の壁の位置と、明るい部屋か暗い部屋か（3D 版は明るい部屋の壁に燭台を灯す）
@@ -422,6 +423,8 @@ class Game:
                 if _items.map_reveals != getattr(self, '_maps_sent', 0):   # 魔法の地図: 3D 版の地図にも階全体を載せる
                     self._maps_sent = _items.map_reveals
                     ui.effect('mapped')
+                if newlevel_ms:
+                    await ui.effect_pause(newlevel_ms)
 
                 # 行動不能チェック
                 if not self.player.status.is_mobile:

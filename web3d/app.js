@@ -8,11 +8,11 @@
 //   - セーブ・スコア・言語設定のファイルを端末内（localStorage）に保存する
 // を受け持つ。
 
-import * as r3d from './r3d.js?v=3d-2.13';   // ?v= は下の VERSION と揃える。付けないと、ブラウザが古い r3d.js を 10 分ほど使い続け、版番号だけ新しくなることがあった（2026-10-26）
+import * as r3d from './r3d.js?v=3d-2.14';   // ?v= は下の VERSION と揃える。付けないと、ブラウザが古い r3d.js を 10 分ほど使い続け、版番号だけ新しくなることがあった（2026-10-26）
 
 import * as snd from './sound.js?v=3d-1.80';   // 音（?v= は VERSION と揃える）
 
-const VERSION = '3d-2.13';   // 画面右上に出す版番号。iPhone に新しい版が届いたか確かめる用。公開のたびに上げる
+const VERSION = '3d-2.14';   // 画面右上に出す版番号。iPhone に新しい版が届いたか確かめる用。公開のたびに上げる
 const W = 80, H = 24, KEYQ = 64;
 
 // URL の末尾に #debug を付けて開くと、操作の出来事を画面の下に出す（実機で原因を調べる用）
@@ -979,7 +979,9 @@ const termFx = (() => {
   const cv = $('termFx'), ctx = cv.getContext('2d');
   let lines = [], t0 = 0, until = 0, raf = 0, fading = 0;
   const COL = { cmd: '240,198,82', out: '200,204,209', dim: '130,136,143', ok: '127,209,122', err: '255,106,92' };
-  function show(list, ms) {
+  let done = null;   // 終わったら、薄れさせずにすぐ次（景色の打ち出し）へ渡す
+  function show(list, ms, then = null) {
+    done = then;
     const r = box.getBoundingClientRect();
     Object.assign(cv.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', transition: 'none', opacity: 1 });
     cv.hidden = false; clearTimeout(fading);
@@ -990,6 +992,7 @@ const termFx = (() => {
     draw(now - t0, now);
     if (now < until) { raf = requestAnimationFrame(step); return; }
     raf = 0;
+    if (done) { const f = done; done = null; f(); cv.hidden = true; cv.width = cv.height = 0; return; }
     cv.style.transition = 'opacity .35s'; cv.style.opacity = 0;
     fading = setTimeout(() => { cv.hidden = true; cv.width = cv.height = 0; }, 400);
   }
@@ -1028,11 +1031,8 @@ const termFx = (() => {
   }
 
   return {
-    // 新しい階: dungeon.py のどこかを流してから、出来た階の中身を出す
+    // 新しい階: 命令を 1 行打ってから、着いた所の景色を字で打ち出す（r3d.typeIn）
     level(d, ms) {
-      const src = (sources['dungeon.py'] || []).map(asciiLine).filter(t => t !== null);
-      const defs = src.map((l, i) => /^def /.test(l) ? i : -1).filter(i => i >= 0);
-      const s = defs.length ? defs[Math.floor(Math.random() * defs.length)] : 0;
       // 新しく始めた最初の階: 5.4 の起動の挨拶を先に一字ずつ打つ（英語＋日本語なら最後の行は灰色の日本語）
       const list = [];
       let at = 0;
@@ -1044,14 +1044,8 @@ const termFx = (() => {
       });
       if (hello.length) { list.push({ t: '', at, kind: 'out' }); at += 420; }
       list.push({ t: `>>> dungeon.new_level(${d.depth})`, at, kind: 'cmd', type: 1 });
-      at += 330;
-      for (const t of src.slice(s, s + 28)) { list.push({ t, at, kind: 'code' }); at += 10; }
-      at += 60;
-      for (const [k, v] of [['rooms', d.rooms], ['monsters', d.mons], ['objects', d.items], ['traps', d.traps]]) {
-        list.push({ t: `  ${k.padEnd(9, ' ')}${String(v).padStart(3, ' ')}`, at, kind: 'out' }); at += 50;
-      }
-      list.push({ t: `<Level ${d.depth}: ok>`, at: at + 40, kind: 'ok' });
-      show(list, ms);
+      at = Math.min(ms - 900, at + 24 * 18 + 40);
+      show(list, at, () => r3d.typeIn(ms - at));
     },
     // 死んだとき: その死に方に至った呼び出しを Python のエラー表示のように出す
     died(d, ms) {

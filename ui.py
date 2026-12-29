@@ -644,6 +644,11 @@ class UI:
         if curses.variant() == '3d':
             await curses.napms(ms)
 
+    async def effect_pause(self, ms: int) -> None:
+        """先に知らせた演出が終わるまで待つ（3D 版だけ。知らせと待ちの間に、ほかの知らせを挟みたいとき）。"""
+        if curses.variant() == '3d':
+            await curses.napms(ms)
+
     MISSILE_STEP_MS = 35   # 投げた物が 1 マス進む間
 
     # 杖の光線の色（炎 = 赤、冷気 = 水色、電撃 = 黄、魔法の矢 = 白）
