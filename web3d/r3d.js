@@ -105,7 +105,7 @@ export function init(canvas) {
   ({ hwalls, vwalls, rocks, floors, dirts, doors, ceils } = meshes);
   scene.add(glyphGroup);
   resize();
-  if (MON3D) import('./mon3d.js?v=3d-2.22').then(m => { M3 = m.create(THREE); resize(); }).catch(e => console.warn(e));
+  if (MON3D) import('./mon3d.js?v=3d-2.23').then(m => { M3 = m.create(THREE); resize(); }).catch(e => console.warn(e));
   // 触ったら炎の揺らぎを再び動かす（止まっていれば描き直して再開）
   const wake = () => { const idle = !flickTimer; activeAt = performance.now(); if (idle) draw(); };
   for (const ev of ['pointerdown', 'touchstart', 'keydown']) addEventListener(ev, wake, { capture: true, passive: true });
@@ -2349,8 +2349,11 @@ function reveal(y, x, ch) {   // ch: 隠れていた壁の字（'-'・'|'）。'
   if (fx.slabs.length >= 4) return;   // 魔法の地図でいちどに見つかったときも 4 つまで（絵が重なりすぎないように）
   const rock = ch === ':', dy = player ? player[0] - y : 1, dx = player ? player[1] - x : 0;
   const ew = rock ? Math.abs(dy) >= Math.abs(dx) : ch !== '|';   // 岩は自分のいる側の面を光らせる
-  const side = rock ? Math.sign(ew ? dy : dx) || 1 : ew ? (rooms.some(r => r.top === y && x >= r.left && x <= r.right) ? 1 : -1) : (rooms.some(r => r.left === x && y >= r.top && y <= r.bottom) ? 1 : -1);
-  fx.slabs.push({ y, x, ew, rock, side, t0: performance.now(), dust: 0, hit: false });
+  const inside = rock ? 0 : ew ? (rooms.some(r => r.top === y && x >= r.left && x <= r.right) ? 1 : -1) : (rooms.some(r => r.left === x && y >= r.top && y <= r.bottom) ? 1 : -1);   // 部屋のある側（扉の枠はこちらの縁に付く）
+  // 板と光は自分のいる側の面に出す。部屋側に決めていたら、通路から見つけたとき手前の石が先に消え、1 マス奥で沈んで見えた（2026-12-29）
+  const side = Math.sign(ew ? dy : dx) || inside || 1;
+  // face: 枠の無い面（通路側）。板は元の壁と同じ大きさで、面いっぱいに出す
+  fx.slabs.push({ y, x, ew, rock, side, face: !rock && side !== inside, t0: performance.now(), dust: 0, hit: false });
   startFx();
 }
 // 隠し扉・隠し通路: 縁に光が走り、石の壁が砂をこぼしながら床へ沈む（2026-12-29。音の「かちっ→ごごっ→ずん」に合わせる。
@@ -2374,7 +2377,7 @@ function moveSlabs(now) {   // draw が毎回、描く前に呼ぶ
     m.visible = !!o && t < SLAB_MS && !(player && player[0] === o.y && player[1] === o.x);   // 自分がそこへ入ったら終わり
     if (!m.visible) return;
     const k = Math.max(0, t / SLAB_MS), sink = k * k * (3 - 2 * k) * 1.02 + (t > 0 ? Math.sin(now / 23) * 0.006 : 0);   // 少しがたつきながら沈む
-    const h = o.rock ? 1 : 0.86, w = o.rock ? 1 : 0.88, th = o.rock ? 0.9 : 0.3, off = o.rock ? 0 : o.side * (0.5 - 0.12 - th / 2);
+    const full = o.rock || o.face, h = full ? 1 : 0.86, w = full ? 1 : 0.88, th = o.rock ? 0.9 : 0.3, off = o.rock ? 0 : o.side * (0.5 - (o.face ? 0 : 0.12) - th / 2);
     dummy.position.set(o.x + 0.5 + (o.ew ? 0 : off), h / 2 - sink, o.y + 0.5 + (o.ew ? off : 0)); dummy.rotation.set(0, 0, 0);
     dummy.scale.set(o.rock || o.ew ? w : th, h, o.rock || !o.ew ? w : th); dummy.updateMatrix(); m.setMatrixAt(0, dummy.matrix); m.instanceMatrix.needsUpdate = true;
     const lit = rooms.some(r => !r.dark && o.y >= r.top && o.y <= r.bottom && o.x >= r.left && o.x <= r.right);
