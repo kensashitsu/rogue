@@ -1358,6 +1358,20 @@ export function create(THREE) {
     }
     for (const [c, o] of items) if (!seen.has(c)) idrop(c, o);
   }
+  // 遠くの敵は、升目 1 つに体の何か所も入ってしまい形にならない（2026-12-29 ユーザー指摘）。体のまわりだけを 2〜3 倍細かく描き直し、そのぶん小さい字で打つ
+  const FINE_N = 3, FINE_H = 32; let fines = [], fcam = null; const crop = new THREE.Matrix4();
+  const pickFine = (cam, C, R, tch) => {
+    const v = cam.matrixWorldInverse.elements, thv = Math.tan(cam.fov * Math.PI / 360), out = [];
+    for (const m of live) {
+      if (m.dead) continue;
+      const [x, z] = m.pos(), y = .72, d = -(v[2] * x + v[6] * y + v[10] * z + v[14]); if (d < 1) continue;
+      const u = R / (2 * d * thv); if (u >= 9) continue;   // 1 マスの高さが 9 行より大きければ、普通の升目で足りる
+      const k = u < 5.5 && tch >= 13 ? 3 : 2, cx = ((v[0] * x + v[4] * y + v[8] * z + v[12]) / (d * thv * cam.aspect) + 1) / 2 * C, cy = (1 - (v[1] * x + v[5] * y + v[9] * z + v[13]) / (d * thv)) / 2 * R;
+      const hw = Math.min(u * 2.1, C / k / 2 - 1), hh = Math.min(u * .95, FINE_H / k / 2 - .5), x0 = Math.max(0, Math.floor(cx - hw)), y0 = Math.max(0, Math.floor(cy - hh)), w = Math.min(C, Math.ceil(cx + hw)) - x0, h = Math.min(R, Math.ceil(cy + hh)) - y0;
+      if (w > 0 && h > 0 && w * k <= C && h * k <= FINE_H) out.push({ m, k, x0, y0, w, h, d });
+    }
+    return out.sort((a, b) => a.d - b.d).slice(0, FINE_N);
+  };
   const cellAt = (y, x) => live.find(m => !m.dying && m.cell === y * W + x);
   return {
     // 立体で描く敵を選び、ゲームの様子（場所・向き・眠り・体力）を伝えて動きを進める。1 匹でもいれば true
@@ -1417,8 +1431,9 @@ export function create(THREE) {
     clear() { for (const m of live) drop(m); live = []; for (const [c, o] of items) idrop(c, o); turned.clear(); },
     busy: () => !!sw || live.some(m => m.queue.length || m.bits.length || !m.dead && m.busy()),
 
+    FINE_ROWS: FINE_N * FINE_H, fineRows: () => fines.length * FINE_H,
     // 体を、地形と同じ入れ物の上半分に描く（読み出しは地形と一緒に 1 回で済む）。形も視点も前と同じなら描き直さない
-    render({ renderer, camera, rt, C, R }) {
+    render({ renderer, camera, rt, C, R, tch }) {
       const m = camera.matrixWorld.elements, k = [...live.map(q => q.uid + ':' + q.ver + (q.dead ? 'x' : '')), sw ? sw.t : '', 'i', ...[...items].map(([c, o]) => c + o.ch), C, R, rt.texture.id, m[0], m[1], m[2], m[12], m[13], m[14]].join();
       fresh = k !== key; if (!fresh) return;
       key = k;
@@ -1429,6 +1444,17 @@ export function create(THREE) {
       if (sw) armPlace(camera);
       rt.viewport.set(0, R, C, R); rt.scissor.set(0, R, C, R);
       renderer.setRenderTarget(rt); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(scene, camera);
+      fines = pickFine(camera, C, R, tch); if (!fines.length) return;
+      if (!fcam) { fcam = camera.clone(); fcam.matrixAutoUpdate = fcam.matrixWorldAutoUpdate = false; }
+      fcam.matrixWorld.copy(camera.matrixWorld); fcam.matrixWorldInverse.copy(camera.matrixWorldInverse);
+      for (const q of live) q.root().visible = false;
+      fines.forEach((f, n) => {   // 1 匹ずつ、体のまわりだけを切り取って引き伸ばす
+        const sx = C / f.w, sy = R / f.h, cx = (2 * f.x0 + f.w) / C - 1, cy = 1 - (2 * f.y0 + f.h) / R;
+        fcam.projectionMatrix.copy(camera.projectionMatrix).premultiply(crop.set(sx, 0, 0, -sx * cx, 0, sy, 0, -sy * cy, 0, 0, 1, 0, 0, 0, 0, 1)); fcam.projectionMatrixInverse.copy(fcam.projectionMatrix).invert();
+        const y = R * 2 + n * FINE_H; rt.viewport.set(0, y, f.w * f.k, f.h * f.k); rt.scissor.set(0, y, C, FINE_H); renderer.setRenderTarget(rt); renderer.clear();
+        f.m.root().visible = true; renderer.render(scene, fcam); f.m.root().visible = false;
+      });
+      for (const q of live) q.root().visible = !q.dead;
     },
     // 光源をそろえ、床に落ちる影を作る（体の節を、いちばん強く当たる燭台から床へ投げた丸と、真下の丸で済ませる）
     before({ camera: cam, lights, C, R, depthOf, kindOf }) {
@@ -1480,6 +1506,21 @@ export function create(THREE) {
       for (const o of items.values()) (near[o.ch] || (near[o.ch] = [])).push(o);
       const e = cam.matrixWorld.elements, o = cam.position, thv = Math.tan(cam.fov * Math.PI / 360), by = {};
       for (const m of list) { const q = SNAKY.includes(m.ch) ? 'S' : m.ch; (by[q] || (by[q] = [])).push(m); }
+      const fine = new Set(), seen = [], front = new Map();   // front: その升をいちばん手前で占めた敵
+      const normal = i => { let nx = tbuf[i] / 127.5 - 1, nz = tbuf[i + 1] / 127.5 - 1; const ny = 1 - Math.abs(nx) - Math.abs(nz); if (ny < 0) { const ox = nx; nx = (1 - Math.abs(nz)) * (nx >= 0 ? 1 : -1); nz = (1 - Math.abs(ox)) * (nz >= 0 ? 1 : -1); } const l = Math.hypot(nx, ny, nz); return [nx / l, ny / l, nz / l]; };
+      for (let n = 0; n < fines.length; n++) {   // 近い順に。前の敵に隠れる所は打たない
+        const f = fines[n], m = f.m, W2 = f.w * f.k, H2 = f.h * f.k; if (!list.includes(m)) continue; fine.add(m);
+        for (let v = 0; v < H2; v++) for (let q = 0; q < W2; q++) {
+          const i = ((R * 2 + n * FINE_H + H2 - 1 - v) * C + q) * 4, a = tbuf[i + 3]; if (!a) continue;
+          const X = f.x0 + (q + .5) / f.k, Y = f.y0 + (v + .5) / f.k, cx = Math.floor(X), cy = Math.floor(Y), j = ((R - 1 - cy) * C + cx) * 4, id = cy * C + cx;
+          const ahead = front.get(id), cc = tbuf[B + j + 2];
+          if (mine[id] === 2 || tbuf[j + 3] && tbuf[j + 3] < a - 4 || ahead && ahead !== m || tbuf[B + j + 3] && tbuf[B + j + 3] < a - 4 && (cc > 191 ? lent[cc & 248] : 'S') !== (SNAKY.includes(m.ch) ? 'S' : m.ch)) continue;
+          const d = a / 255 * 16, kx = (X / C * 2 - 1) * thv * cam.aspect * d, ky = (1 - Y / R * 2) * thv * d, [nx, ny, nz] = normal(i), c = tbuf[i + 2];
+          const col = shade(m.E, o.x + e[0] * kx + e[4] * ky - e[8] * d, o.y + e[1] * kx + e[5] * ky - e[9] * d, o.z + e[2] * kx + e[6] * ky - e[10] * d, nx, ny, nz, m.color(c), m.clear(c));
+          put((col[3] < .2 ? m.ch.toLowerCase() : m.ch) + '!' + f.k, X * tcw, (Y + .04 / f.k) * tch, num(col)); seen.push(id, j, a); front.set(id, m);
+        }
+      }
+      for (let q = 0; q < seen.length; q += 3) { mine[seen[q]] = 1; tbuf[seen[q + 1] + 3] = seen[q + 2]; }
       for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) {
         const j = ((R - 1 - y) * C + x) * 4, i = B + j, a = tbuf[i + 3];
         if (!a || tbuf[j + 3] && tbuf[j + 3] < a - 4) continue;
@@ -1504,6 +1545,7 @@ export function create(THREE) {
         }
         const same = by[c > 191 ? lent[c & 248] : 'S']; if (!same) continue;
         let m = same[0]; if (same.length > 1) { let bd = 1e9; for (const q of same) { const p = q.pos(), dd = (p[0] - px) ** 2 + (p[1] - pz) ** 2; if (dd < bd) { bd = dd; m = q; } } }   // 同じ種類が並ぶときは、近いほうの体
+        if (fine.has(m)) continue;
         const col = shade(m.E, px, py, pz, nx, ny, nz, m.color(c), m.clear(c));
         put((col[3] < .2 ? m.ch.toLowerCase() : m.ch) + '!', (x + .5) * tcw, (y + .54) * tch, num(col));
         mine[y * C + x] = 1; tbuf[j + 3] = a;
@@ -1522,17 +1564,18 @@ export function create(THREE) {
     },
     marks(c) {   // 目・牙・舌・寝息だけは、大きさの違う字で重ねる
       const { camera: cam, tcw, tch, ctx, depthOf, font } = c, o = cam.position, proj = projector(c);
+      let least = 1;   // 細かく描いた敵の目は、そのぶん小さくする
       const own = (px, py) => depthOf(Math.floor(px / tcw), Math.floor(py / tch));
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.globalAlpha = 1;
       const mark = (x, y, z, t, col, size, n, always) => {
         const p = proj(x, y, z); if (!p) return;
-        if (own(p.x, p.y) < p.d - (always ? .3 : .1)) return;
+        if (own(p.x, p.y) < p.d - (always || least < 1 ? .35 : .1)) return;
         if (n && n[0] * (o.x - x) + n[1] * (o.y - y) + n[2] * (o.z - z) < 0) return;
-        const sz = Math.max(tch, p.u * size); ctx.font = `700 ${font(sz)}px "BIZ UDGothic", monospace`;
+        const sz = Math.max(tch * least, p.u * size); ctx.font = `700 ${font(sz)}px "BIZ UDGothic", monospace`;
         ctx.fillStyle = '#000'; ctx.fillRect(p.x - sz * .24, p.y - sz * .4, sz * .48, sz * .8); ctx.fillStyle = col; ctx.fillText(t, p.x, p.y);
       };
       for (const o of items.values()) if (o.n < 4) { const q = shade(o.E, o.x, .3, o.z, 0, 1, 0, o.D.col[0] || o.col), h = v => Math.min(255, v * 1.3 | 0); mark(o.x, .05, o.z, o.ch, `rgb(${h(q[0])},${h(q[1])},${h(q[2])})`, .1, null, true); }   // 遠くて形にならないときは、字を 1 つだけ
-      for (const m of shown().sort((a, b) => Math.hypot(b.H[0] - o.x, b.H[2] - o.z) - Math.hypot(a.H[0] - o.x, a.H[2] - o.z))) m.marks(mark, proj, ctx, font);
+      for (const m of shown().sort((a, b) => Math.hypot(b.H[0] - o.x, b.H[2] - o.z) - Math.hypot(a.H[0] - o.x, a.H[2] - o.z))) { const f = fines.find(f => f.m === m); least = f ? 1.7 / f.k : 1; m.marks(mark, proj, ctx, font); }
     },
   };
 }

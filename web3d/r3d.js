@@ -105,7 +105,7 @@ export function init(canvas) {
   ({ hwalls, vwalls, rocks, floors, dirts, doors, ceils } = meshes);
   scene.add(glyphGroup);
   resize();
-  if (MON3D) import('./mon3d.js?v=3d-2.19').then(m => { M3 = m.create(THREE); resize(); }).catch(e => console.warn(e));
+  if (MON3D) import('./mon3d.js?v=3d-2.20').then(m => { M3 = m.create(THREE); resize(); }).catch(e => console.warn(e));
   // 触ったら炎の揺らぎを再び動かす（止まっていれば描き直して再開）
   const wake = () => { const idle = !flickTimer; activeAt = performance.now(); if (idle) draw(); };
   for (const ev of ['pointerdown', 'touchstart', 'keydown']) addEventListener(ev, wake, { capture: true, passive: true });
@@ -741,9 +741,9 @@ function sizeTerm(w, h) {
   tcv.width = Math.round(w * dpr); tcv.height = Math.round(h * dpr);
   tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (rt) rt.dispose();
-  rt = new THREE.WebGLRenderTarget(tcols, trows * (M3 ? 2 : 1), { depthBuffer: true });   // 立体の敵は、上半分に描いて一緒に読み出す
+  rt = new THREE.WebGLRenderTarget(tcols, trows * (M3 ? 2 : 1) + (M3 ? M3.FINE_ROWS : 0), { depthBuffer: true });   // 立体の敵は、上半分に描いて一緒に読み出す（その上は、遠くの敵を細かく描く所）
   if (M3) rt.scissorTest = true;
-  tbuf = new Uint8Array(tcols * trows * (M3 ? 8 : 4));
+  tbuf = new Uint8Array(tcols * (trows * (M3 ? 8 : 4) + (M3 ? M3.FINE_ROWS * 4 : 0)));
 }
 
 // 輪郭の線分を升目に写す。線の見た目の傾き（升は縦が横の 2 倍）で置き方を変える:
@@ -1834,13 +1834,13 @@ if (document.fonts) document.fonts.addEventListener('loadingdone', () => glyph.s
 function glyphShape(ch) {
   let sh = glyph.shapes.get(ch);
   if (sh) return sh;
-  const fs = tch * 0.94 * tdpr, w = Math.ceil(fs * 1.4) + 4, h = Math.ceil(fs * 1.4) + 4, ox = w >> 1, oy = h >> 1;
+  const fs = tch * 0.94 * tdpr / (+ch[2] || 1), w = Math.ceil(fs * 1.4) + 4, h = Math.ceil(fs * 1.4) + 4, ox = w >> 1, oy = h >> 1;
   if (!glyph.cv) { glyph.cv = document.createElement('canvas'); glyph.cx = glyph.cv.getContext('2d', { willReadFrequently: true }); }
   const cv = glyph.cv, cx = glyph.cx;
   if (cv.width < w || cv.height < h) { cv.width = Math.max(cv.width, w); cv.height = Math.max(cv.height, h); }
   cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, w, h);
   cx.font = `${ch.length > 1 ? 700 : 400} ${fs}px "BIZ UDGothic", monospace`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillStyle = '#fff';
-  cx.fillText(ch[0], ox, oy);   // 'K!' のように ! を付けた字は太字（立体の敵）
+  cx.fillText(ch[0], ox, oy);   // 'K!' のように ! を付けた字は太字（立体の敵）。'K!2' は半分の大きさ（遠くの敵）
   const d = cx.getImageData(0, 0, w, h).data, dx = [], dy = [], a = [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = d[(y * w + x) * 4 + 3]; if (v) { dx.push(x - ox); dy.push(y - oy); a.push(v); } }
   sh = { dx: Int16Array.from(dx), dy: Int16Array.from(dy), a: Uint8Array.from(a) };
@@ -1907,12 +1907,12 @@ function drawTerm() {
   for (const sp of flying) sp.visible = false;
   const m3 = !!M3 && !mood.halu && M3.begin({ camera, sprites: glyphGroup.children, state: monState, actAt: activeAt });   // 近くに、立体で描く敵がいる
   if (M3 && !m3) { if (mood.halu) M3.clear(); for (const sp of glyphGroup.children) if (mood.halu) sp.userData.m3 = false; }
-  if (m3) M3.render({ renderer, camera, rt, C: tcols, R: trows });
+  if (m3) M3.render({ renderer, camera, rt, C: tcols, R: trows, tch });
   if (M3) { rt.viewport.set(0, 0, tcols, trows); rt.scissor.set(0, 0, tcols, trows); }
   renderer.setRenderTarget(rt);
   renderer.setClearColor(0x000000, 0); renderer.clear();
   renderer.render(scene, camera);
-  renderer.readRenderTargetPixels(rt, 0, 0, tcols, trows * (m3 ? 2 : 1), tbuf);
+  renderer.readRenderTargetPixels(rt, 0, 0, tcols, trows * (m3 ? 2 : 1) + (m3 ? M3.fineRows() : 0), tbuf);
   renderer.setRenderTarget(null);
   glyphGroup.visible = gv;
   for (const sp of flying) sp.visible = true;
