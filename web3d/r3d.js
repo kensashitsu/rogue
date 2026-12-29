@@ -105,7 +105,7 @@ export function init(canvas) {
   ({ hwalls, vwalls, rocks, floors, dirts, doors, ceils } = meshes);
   scene.add(glyphGroup);
   resize();
-  if (MON3D) import('./mon3d.js?v=3d-2.00').then(m => { M3 = m.create(THREE); resize(); }).catch(e => console.warn(e));
+  if (MON3D) import('./mon3d.js?v=3d-2.10').then(m => { M3 = m.create(THREE); resize(); }).catch(e => console.warn(e));
   // 触ったら炎の揺らぎを再び動かす（止まっていれば描き直して再開）
   const wake = () => { const idle = !flickTimer; activeAt = performance.now(); if (idle) draw(); };
   for (const ev of ['pointerdown', 'touchstart', 'keydown']) addEventListener(ev, wake, { capture: true, passive: true });
@@ -2187,7 +2187,7 @@ export function effect(d) {
   } else if (d.type === 'breath') {   // ドラゴンの炎: 口からこちらへ炎が伸びてくる。当たったら画面の下から炎が燃え上がる
     const start = Math.max(now, Math.min(now + 700, fx.busyUntil)), ms = BREATH_STEP * d.path.length;
     fx.busyUntil = start + ms;
-    fx.breaths.push({ from: [d.y, d.x], path: d.path, t0: start, ms });
+    fx.breaths.push({ from: [d.y, d.x], path: d.path, t0: start, ms }); if (M3) M3.spell(d.y, d.x, start);
     if (d.hit) { fx.burn = { t0: start + ms }; fx.hurtAt = { made: now, at: start + ms }; }
   } else if (d.type === 'peek') {   // 見通せる明るい所（ゲームの地図にはまだ無い所も）。3D の画面にだけ映す
     peek = d.cells || [];
@@ -2196,7 +2196,7 @@ export function effect(d) {
   } else if (d.type === 'gaze') {   // メデューサのにらみ: 目が光り、視線の輪がこちらへ押し寄せる
     const start = Math.max(now, Math.min(now + 700, fx.busyUntil));
     fx.busyUntil = start + GAZE_MS;
-    fx.gaze = { y: d.y, x: d.x, t0: start };
+    fx.gaze = { y: d.y, x: d.x, t0: start }; if (M3) M3.spell(d.y, d.x, start);
   } else if (d.type === 'freeze') {   // 凍らされた: 殴られた所から、画面のふちに霜が張る
     const start = fx.hurtAt && now - fx.hurtAt.made < 60 ? fx.hurtAt.at : now;
     if (!fx.frost || fx.frost.thaw) fx.frost = { t0: start, para: false, thaw: null };

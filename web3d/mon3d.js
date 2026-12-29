@@ -1,5 +1,5 @@
 // 立体の敵（試し・2026-12-28）: URL に ?mon3d=1 を付けたときだけ r3d.js が読み込む。付けなければ、このファイルは使われない。
-// 見えない体を升目の粗さで描き、表面をその敵の字で埋める。今あるのは 14 種（K E B S H I R O Z L C Q A N）。自分が振る長剣（ARMS）は切ってある。アイテムは元の絵のまま（立体の 9 種は切ってある）。ほかの敵と遠くの敵は、今までの板のまま。
+// 見えない体を升目の粗さで描き、表面をその敵の字で埋める。26 種ぜんぶある（2026-12-29）。自分が振る長剣（ARMS）は切ってある。アイテムは元の絵のまま（立体の 9 種は切ってある）。ほかの敵と遠くの敵は、今までの板のまま。
 // 見本（1 匹ずつ動かして見られるページ）は mihon/snake.html
 const now = () => performance.now(), KINDS = {};
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -37,7 +37,7 @@ function shade(E, x, y, z, nx, ny, nz, base, thin) {   // thin: 薄い膜（裏�
 // 飛ぶ敵・歩く敵に共通の口（蛇は snake() の中に同じ名前で持つ）
 function base(D, H, k, bits, f) {
   const k0 = { ...k };
-  return { ch: D.ch, H, F: [0, 0], face: null, bits, col: D.col, hand: D.hand, E: null, hurt: 0, queue: [], actAt: 0,
+  return { ch: D.ch, H, F: [0, 0], face: null, bits, col: D.col, hand: D.hand, E: null, hurt: 0, queue: [], actAt: 0, spell: !!D.spell,
     get ver() { return k.ver; }, bump() { k.ver++; }, get dead() { return k.dead; }, set dead(v) { k.dead = v; }, get flash() { return k.flash; }, get act() { return k.act; },
     pos: () => [k.x, k.z], busy: () => !k.slow && !k.still, leads: f.leads,
     wake() { k.slow = k.still = false; }, quiet() { k.t0 = now() - 1200; },
@@ -431,9 +431,11 @@ function sim(tn, dt) {
   let yaw = foe(), P = [H[0], H[2]], vmax = 4.5, ka = 9, T = { ...REST }; const pose3 = k.act === 'idle' || k.act === 'sleep' || k.act === 'hit'; if (pose3) { yaw += SIDE; if (k.act === 'idle') T.hy = -SIDE; }
   if (k.act === 'idle' && away > .15) { Object.assign(T, D.run, { roll: 0, hy: 0 }); yaw = Math.atan2(H[0] - k.x, H[2] - k.z); }   // 隣のマスへ走る
   if (k.act === 'bite') {   // 駆け寄り、構えてから打つ（エミューは2回つつく、ホブゴブリンは棍棒を1回振り下ろす）
-    const g = [mix(H[0], F[0], .3), mix(H[2], F[1], .3)];
+    const n = D.near ?? .3, g = [mix(H[0], F[0], n), mix(H[2], F[1], n)];
     if (t < .45 + STRIKE + .1) { P = g; vmax = D.vmax; const c = t < .45 ? 0 : (t - .45) % BEAT; if (t >= .45) { if (c < WIND) Object.assign(T, D.wind); else if (c < STRIKE) { Object.assign(T, D.strike); ka = 30; } } }
     else if (t > .45 + STRIKE + .5) wAct('idle');
+  } else if (k.act === 'spell') {   // その場で、炎を吐く・にらむ
+    if (t < .16) { Object.assign(T, D.wind); ka = 20; } else if (t < .95) { Object.assign(T, D.spell || D.strike); ka = 24; } else wAct('idle');
   } else if (k.act === 'hit') {
     if (!k.did && t > .12) { k.did = true; k.flash = 1; bitsOut(16, 1.9, .45); }
     if (t > .12 && t < .55) { P = [H[0] - bx * .2, H[2] - bz * .2]; Object.assign(T, D.hit); ka = 18; }
@@ -742,7 +744,7 @@ KINDS.C = () => walker({
   } });
 // クアッガ: 首と体の前半分だけに縞がある馬。立つときは体を斜めに見せ、首をひねってこちらを見る。前脚を浮かせてから噛みつく
 // np=首の上がり、hp=顔の上がり、jw=口の開き、ta=尾の跳ね
-KINDS.Q = () => walker({
+const QUAGGA = {
   rest: { bh: .5, pt: 0, re: 0, np: 1.05, hp: -.62, jw: 0, ta: 0, ah: 0, hy: 0, roll: 0, shut: 0 }, side: .95, beat: [2, .42, .8, 1.6], vmax: 3.2, sit: .1, hip: .04, knee: 1,
   run: { np: .7, hp: -.35, ta: .7 }, wind: { pt: .4, re: .22, np: 1.45, hp: -.3, hy: 0 }, strike: { pt: -.08, np: .35, hp: -.1, jw: 1, hy: 0 }, hit: { pt: .2, re: .1, np: 1.5, hp: .3, jw: .8, ta: .8, hy: -.3, roll: .12 },
   fall: [{ bh: .3, pt: -.3, np: .5, hp: -.6 }, { bh: .34, roll: 1.4, pt: 0, np: .3, hp: -.3, jw: .5 }], sleep: { bh: .2, np: .35, hp: -.75, shut: 1 },
@@ -774,7 +776,8 @@ KINDS.Q = () => walker({
     for (const e of [1, -1]) { const g = grp(head); g.position.set(e * .042, .06, -.035); g.rotation.set(-1.25, e * .25, 0); add(g, tube(THREE, 'z', [[-.01, .02, .014], [.04, .026, .014], [.1, .004, .004]]), 3); }
     const tail = grp(body); tail.position.set(0, .06, -.4); tail.scale.z = -1; add(tail, tube(THREE, 'z', [[-.02, .02, .02], [.12, .018, .018], [.2, .04, .036], [.3, .024, .024], [.35, .004, .004]]), 8);
     return { root, body, neck, head, jaw, tail, legs: hooves(THREE, add, grp, root) };
-  } });
+  } };
+KINDS.Q = () => walker({ ...QUAGGA });
 // アクエイター: 宙に浮くくらげ。傘を縮めて進み、下に垂れた足を前へ投げ出して触れる
 // fl=傘の高さ、ln=傘の傾き、pu=傘のすぼまり、sw=足の開き、cu=足の曲がり
 KINDS.A = () => walker({
@@ -804,13 +807,13 @@ KINDS.A = () => walker({
   } });
 // ニンフ: 足まで隠れる長い衣と、背に流れる長い髪。床を滑るように近づき、片手を差し伸べて物を取る
 // ln=体の傾き、hr=髪のなびき
-KINDS.N = () => walker({
+const NYMPH = {
   rest: { bh: .5, dn: 0, ln: 0, ar: .5, al: 1.15, ae: .7, sp: 1.05, hr: .25, tl: .14, ah: 0, hy: 0, roll: 0, shut: 0 }, side: .4, beat: [1.1, .3, .55, 1.4], vmax: 3, sit: 0, hip: 0, knee: 1,
   run: { ln: .2, ar: .3, al: .3, sp: .7, hr: .9 }, wind: { ln: -.1, ar: 1.7, al: 2.1, ae: 1.1, sp: .8, hr: .2 }, strike: { ln: .3, ar: 1.3, al: 1.6, ae: .02, sp: .2, hr: .7, tl: -.2 }, hit: { ln: -.28, ar: 1.6, al: 2, ae: .8, sp: .9, hr: -.2, hy: .5, tl: .4, roll: .15 },
   fall: [{ dn: .22, ln: -.2, ar: 1.4, al: 1.8, tl: .4 }, { dn: .1, roll: 1.4, ln: 0, ar: 2, al: .8, ae: .3, hr: .4 }], sleep: { dn: .3, ln: .12, ar: .5, al: .5, ae: 1, sp: .35, tl: .45, ah: -.4, shut: 1 },
-  upper({ body, skirt, waist, head, hair, arms }, k) {
+  upper({ body, skirt, waist, head, hair, arms }, k) {   // hair が無ければ（メデューサ）、髪は別に動かす
     const w = k.run * Math.sin(k.ph); body.rotation.set(k.ln * .5, 0, .05 * w); skirt.scale.set(1 + k.dn * 1.1, 1 - k.dn * 1.9, 1 + k.dn * 1.1);
-    waist.position.y = .47 * (1 - k.dn * 1.9); waist.rotation.set(k.ln * .7, .15 * w, 0); head.rotation.set(-k.ah - k.ln, k.hy, k.tl); hair[0].rotation.set(Math.PI / 2 + .12 + k.hr * .7, .62 * (1 - k.dn * 2), 0, 'ZXY'); hair[1].rotation.x = -.18 + k.hr * .35 + .15 * w;
+    waist.position.y = .47 * (1 - k.dn * 1.9); waist.rotation.set(k.ln * .7, .15 * w, 0); head.rotation.set(-k.ah - k.ln, k.hy, k.tl); if (hair) hair[0].rotation.set(Math.PI / 2 + .12 + k.hr * .7, .62 * (1 - k.dn * 2), 0, 'ZXY'); if (hair) hair[1].rotation.x = -.18 + k.hr * .35 + .15 * w;
     arms.forEach(({ side, up, lo }, i) => { side.rotation.z = (i ? -1 : 1) * k.sp; up.rotation.x = Math.PI / 2 - (i ? k.al : k.ar) - k.ln; lo.rotation.x = -k.ae; });
   },
   cast(G, p) { p(G.body, 0, .2); p(G.waist, 0, .12); p(G.head, 0, .09); for (const a of G.arms) p(a.lo, .1, .04); },
@@ -835,6 +838,349 @@ KINDS.N = () => walker({
     const arms = [1, -1].map(s => { const side = grp(waist); side.position.set(s * .115, .205, 0); const up = grp(side), lo = grp(up); lo.position.z = .15;
       add(up, tube(THREE, 'z', [[-.03, .03, .03], [.02, .038, .038], [.1, .054, .054], [.145, .064, .064], [.15, .026, .026]]), 4); add(lo, tube(THREE, 'z', [[-.01, .03, .03], [.1, .027, .027], [.15, .022, .022], [.175, .032, .018], [.225, .012, .008]]), 5); return { side, up, lo }; });
     return { root, body, skirt, waist, head, hair: [h1, h2], arms, legs: [] };
+  } };
+KINDS.N = () => walker({ ...NYMPH });
+// ---- 残りの敵の共通部品
+const arms2 = (THREE, add, grp, par, [x, y, z], A, B, pa, pb, more) => [1, -1].map(s => {   // 腕: A=上腕、B=前腕の輪。more で手に物を足す
+  const side = grp(par); side.position.set(s * x, y, z); const up = grp(side), lo = grp(up); lo.position.z = A[A.length - 1][0] * .95; add(up, tube(THREE, 'z', A), pa); add(lo, tube(THREE, 'z', B), pb); if (more) more(lo, s); return { side, up, lo }; });
+const setArms = (arms, k, w, lean) => arms.forEach(({ side, up, lo }, i) => { side.rotation.z = (i ? -1 : 1) * k.sp; up.rotation.x = Math.PI / 2 - (i ? k.al + .5 * w : k.ar - .5 * w) - lean; lo.rotation.x = -k.ae; });
+const cone = (THREE, len, r, flat = 1) => tube(THREE, 'z', [[-.01, r * .9, r * .9 * flat], [len * .35, r, r * flat], [len, .003, .003]]);
+const claws = (THREE, add, grp, g, z, len, r, part, gap = .026) => { for (const x of [-gap, 0, gap]) { const c = grp(g); c.position.set(x, 0, z); c.rotation.x = .35; add(c, cone(THREE, len, r), part); } };
+function sail(THREE, pts) {   // 皮膜・布: 1 つ目の点から扇に張る、厚みのない面（局所の x-z 面）
+  const pos = [], nor = []; for (let i = 1; i < pts.length - 1; i++) for (const q of [pts[0], pts[i], pts[i + 1]]) { pos.push(q[0], q[2] || 0, q[1]); nor.push(0, 1, 0); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return g;
+}
+const box = (THREE, w, h, d) => new THREE.BoxGeometry(w, h, d);
+// イエティ: 毛むくじゃらの大きな雪男。首がなく、丸い背と太い腕。両腕を広げて吠え、爪で薙ぐ
+KINDS.Y = () => walker({
+  rest: { bh: .38, bp: .16, ar: .5, al: .5, ae: .35, sp: .62, jw: .25, ah: 0, hy: 0, roll: 0, shut: 0 }, side: .2, beat: [.75, .26, .48, 1.7], vmax: 2.4, sit: .2, hip: .04, knee: 1,
+  run: { bp: .4, ar: .9, al: .9, ae: .8, sp: .5 }, wind: { bp: -.2, ar: 2.7, al: 2.2, ae: .5, sp: 1.0, jw: 1, ah: .2 }, strike: { bp: .62, ar: 1.1, al: .8, ae: .5, sp: -.05, jw: 1, ah: .3 }, hit: { bp: -.3, ar: 1.6, al: 1.8, ae: .8, sp: .9, jw: 1, ah: .3, hy: .45, roll: .16 },
+  fall: [{ bh: .22, bp: .5, ar: .5, al: .5, jw: .6 }, { bh: .3, roll: 1.45, bp: .1, ar: 1.8, al: 1.1, jw: .5 }], sleep: { bh: .12, bp: .4, ar: .7, al: .7, ae: .6, sp: .5, ah: -.45, jw: 0, shut: 1 },
+  upper({ body, head, jaw, arms }, k, bh) { const w = k.run * Math.sin(k.ph); body.position.set(0, bh, 0); body.rotation.set(k.bp, .2 * w, .1 * w); head.rotation.set(-k.ah - k.bp, k.hy - .15 * w, 0); jaw.rotation.x = .5 * k.jw; setArms(arms, k, w, k.bp); },
+  cast(G, p) { p(G.torso, .04, .17); p(G.torso, .26, .2); p(G.head, 0, .12); for (const a of G.arms) p(a.lo, .15, .08); },
+  ch: 'Y', scale: 1.05, hand: 2.4, stride: .52, leg: [.17, .18], eye: [.05, .026, .098, .085],
+  col: [[255, 150, 122], [255, 224, 206], [214, 74, 62], [128, 28, 40], [50, 12, 20], [255, 246, 230], [150, 40, 46], [255, 186, 158]],   // 毛・毛の明るい束・毛の影・顔の肌・口の中・牙と爪・手足の肌・胸の毛
+  paint: `void main(){ if (h(vO + part) < cut) discard; float c = 0.; float a = atan(vO.y, vO.x), f = sin(a * 9. + sin(vO.z * 34.) * 2.) + .6 * sin(vO.z * 60. + a * 4.);
+        float fur = f > .85 ? 1. : f < -.8 ? 2. : 0.;
+        if (part < .5) c = vO.y < -.06 && abs(vO.x) < .09 ? (f > .2 ? 1. : 7.) : fur;
+        else if (part < 1.5) c = vO.z > .045 && abs(vO.x) < .082 && vO.y < .062 ? 3. : fur;
+        else if (part < 2.5) c = vM.y > .3 ? 4. : 3.;
+        else if (part < 3.5) c = 5.;
+        else if (part < 4.5) c = fur;
+        else if (part < 5.5) c = vO.z > .16 ? 6. : fur;
+        else c = 4.;`,
+  build(THREE, add, grp, scene) {
+    const root = grp(scene); root.scale.setScalar(1.05); root.rotation.order = 'YXZ'; const body = grp(root), torso = grp(body); torso.rotation.x = -Math.PI / 2;
+    add(torso, tube(THREE, 'z', [[-.12, .13, .12], [-.04, .18, .16], [.08, .19, .17, -.01], [.2, .21, .16], [.3, .2, .14, .012], [.39, .13, .1, .015], [.43, .05, .05, .01]]), 0);
+    for (const [x, z, t] of [[-.12, -.06, .3], [0, -.09, .1], [.12, -.06, -.3], [.16, .1, -.5], [-.16, .1, .5]]) { const g = grp(torso); g.position.set(x, -.08, z); g.rotation.set(Math.PI - .25, t, 0); add(g, cone(THREE, .13, .045, .6), 4); }   // 垂れた毛の束
+    const head = grp(body); head.position.set(0, .45, .1); head.scale.setScalar(1.12);
+    add(head, tube(THREE, 'z', [[-.12, .04, .05], [-.08, .115, .12, .01], [0, .135, .135, .012], [.06, .11, .11, .004], [.095, .08, .076], [.115, .03, .03]]), 1);
+    add(head, tube(THREE, 'z', [[.07, .06, .012, -.045], [.112, .05, .01, -.045]]), 6);
+    const jaw = grp(head); jaw.position.set(0, -.055, .02); add(jaw, tube(THREE, 'z', [[-.02, .08, .03], [.05, .074, .032], [.095, .045, .022], [.105, .01, .01]]), 2);
+    for (const s of [1, -1]) { const t = grp(head); t.position.set(s * .034, -.05, .1); t.rotation.x = Math.PI / 2; add(t, cone(THREE, .05, .012), 3); const u = grp(jaw); u.position.set(s * .045, .02, .078); u.rotation.x = -Math.PI / 2; add(u, cone(THREE, .055, .012), 3); }
+    const arms = arms2(THREE, add, grp, body, [.2, .31, .01], [[-.07, .04, .04], [-.04, .085, .085], [.06, .088, .088], [.18, .066, .066]], [[-.02, .066, .066], [.08, .082, .078], [.15, .07, .064], [.175, .056, .046], [.225, .05, .04], [.24, .02, .02]], 4, 5, lo => claws(THREE, add, grp, lo, .22, .07, .013, 3));
+    return { root, body, torso, head, jaw, arms, legs: feet(THREE, add, grp, root, .115, .082, [.17, .18], 4, 5) };
+  } });
+// フライトラップ: 根を張って動かない食虫植物。葉の上に茎が立ち、とげの並んだ二枚貝の口が開いている
+// s1・s2=茎の曲がり、op=口の開き
+KINDS.F = () => walker({
+  rest: { bh: .5, s1: .18, s2: -.3, op: .62, ah: 0, hy: 0, roll: 0, shut: 0 }, side: .32, beat: [.9, .3, .52, 1.6], near: .04, vmax: .6, sit: 0, hip: 0, knee: 1,
+  run: {}, wind: { s1: -.35, s2: -.2, op: 1.05 }, strike: { s1: .95, s2: -.75, op: .06 }, hit: { s1: -.4, s2: .2, op: .9, hy: .5, roll: .1 },
+  fall: [{ s1: -.3, s2: .5, op: 1 }, { s1: 1.45, s2: .45, op: .3 }], sleep: { s1: .55, s2: .75, op: .03, shut: 1 },
+  upper({ body, s1, s2, head, up, lo }, k) { const v = k.hy * .12; body.rotation.y = 0; s1.rotation.set(k.s1 - Math.PI / 2, 0, v, 'ZXY'); s2.rotation.x = k.s2; head.rotation.set(Math.PI / 2 - k.s1 - k.s2 - k.ah + (k.shut ? .7 * k.shut : 0), k.hy, 0, 'YXZ'); up.rotation.x = -k.op * .75; lo.rotation.x = k.op * .55; },
+  cast(G, p) { p(G.body, 0, .2); p(G.s1, .15, .05); p(G.head, .1, .18); },
+  ch: 'F', scale: 1.05, hand: 2.6, stride: .5, leg: [.1, .1], eye: [.085, .1, .16, .09],
+  col: [[232, 62, 60], [255, 132, 104], [150, 26, 44], [96, 190, 92], [160, 232, 120], [255, 240, 196], [50, 116, 66], [255, 92, 78]],   // 口の外・外の筋・口の中・茎・葉の明るい所・とげ・葉の影・口の中の斑
+  paint: `void main(){ if (h(vO + part) < cut) discard; float c = 0.;
+        if (part < 1.5) { float ins = part < .5 ? -vM.y : vM.y; c = ins > .25 ? (sin(vO.x * 52.) * sin(vO.z * 48.) > .4 ? 7. : 2.) : (sin(vO.x * 46.) > .7 ? 1. : 0.); }
+        else if (part < 2.5) c = 5.;
+        else if (part < 3.5) c = sin(vO.z * 60.) > .7 ? 4. : 3.;
+        else c = abs(vO.x) < .012 ? 4. : sin(vO.z * 46. + abs(vO.x) * 50.) > .3 ? 3. : 6.;`,
+  build(THREE, add, grp, scene) {
+    const root = grp(scene); root.scale.setScalar(1.05); root.rotation.order = 'YXZ'; const body = grp(root);
+    for (let i = 0; i < 7; i++) { const g = grp(body); g.position.y = .02; g.rotation.order = 'YXZ'; g.rotation.set(i % 2 ? -.55 : -.2, i / 7 * Math.PI * 2 + .25, 0); add(g, tube(THREE, 'z', [[0, .02, .02], [.1, .07, .018], [.22, .09, .014, .01], [.33, .05, .01], [.4, .004, .004, -.02]]), 4); }
+    const s1 = grp(body); s1.position.y = .03; add(s1, tube(THREE, 'z', [[-.02, .06, .06], [.1, .044, .044], [.28, .038, .038]]), 3);
+    const s2 = grp(s1); s2.position.z = .27; add(s2, tube(THREE, 'z', [[-.01, .038, .038], [.15, .036, .036], [.25, .05, .05]]), 3);
+    const head = grp(s2); head.position.z = .24; head.scale.setScalar(1.3); const lobe = part => { const g = grp(head); g.position.z = -.02; const o = part ? -1 : 1;
+      add(g, tube(THREE, 'z', [[-.03, .05, .03, o * .015], [.03, .16, .05, o * .035], [.12, .215, .06, o * .045], [.21, .19, .05, o * .038], [.28, .1, .03, o * .02], [.3, .02, .01, o * .01]]), part);
+      for (let i = -3; i <= 3; i++) { const t = grp(g), a = i * .4; t.position.set(Math.sin(a) * .2, 0, .11 + Math.cos(a) * .17); t.rotation.set(o * .75, a * .7, 0, 'YXZ'); add(t, cone(THREE, .12, .014), 2); } return g; };
+    const up = lobe(0), lo = lobe(1); return { root, body, s1, s2, head, up, lo, legs: [] };
+  } });
+// トロール: 背が高く、背を丸め、床に届く長い腕と長い鼻。続けざまに爪で引っかく
+KINDS.T = () => walker({
+  rest: { bh: .46, bp: .32, ar: .28, al: .28, ae: .3, sp: .34, jw: .1, ah: -.05, hy: 0, roll: 0, shut: 0 }, side: .4, beat: [.5, .2, .36, 1.7], vmax: 2.6, sit: .2, hip: .04, knee: 1,
+  run: { bp: .75, ar: .6, al: .6, ae: .6 }, wind: { bp: .1, ar: 2.5, al: 1.0, ae: .5, sp: .5, jw: 1, ah: .1 }, strike: { bp: .85, ar: .9, al: 1.9, ae: .15, sp: 0, jw: .8, ah: .2 }, hit: { bp: -.05, ar: 1.2, al: 1.6, ae: .9, sp: .8, jw: .9, ah: .3, hy: .5, roll: .18 },
+  fall: [{ bh: .26, bp: .8, ar: .5, al: .5 }, { bh: .32, roll: 1.45, bp: .2, ar: 1.7, al: .8, jw: .6 }], sleep: { bh: .13, bp: .55, ar: .75, al: .75, ae: .5, ah: -.5, jw: 0, shut: 1 },
+  upper({ body, head, jaw, arms }, k, bh) { const w = k.run * Math.sin(k.ph); body.position.set(0, bh, 0); body.rotation.set(k.bp, .2 * w, .08 * w); head.rotation.set(-k.ah - k.bp, k.hy - .15 * w, 0); jaw.rotation.x = .5 * k.jw; setArms(arms, k, w, k.bp); },
+  cast(G, p) { p(G.torso, .05, .13); p(G.torso, .3, .15); p(G.head, 0, .1); for (const a of G.arms) p(a.lo, .2, .05); },
+  ch: 'T', scale: 1.12, hand: 2.5, stride: .6, leg: [.21, .22], eye: [.048, .034, .076, .08],
+  col: [[182, 60, 48], [238, 118, 78], [128, 36, 38], [112, 84, 104], [96, 128, 74], [255, 236, 200], [70, 20, 28], [255, 158, 108]],   // 肌・腹・影といぼ・腰布・苔色の髪・爪と牙・口・鼻と耳
+  paint: `void main(){ if (h(vO + part) < cut) discard; float c = 0.; float wart = sin(vO.x * 63. + vO.z * 17.) * sin(vO.z * 57. + vO.y * 40.);
+        if (part < .5) c = vO.z < .03 ? 3. : vO.y > .05 && vO.z > .2 && sin(vO.x * 70.) > -.2 ? 4. : vO.y < -.05 && abs(vO.x) < .085 ? (sin(vO.z * 70.) > .8 ? 0. : 1.) : wart > .6 ? 2. : 0.;
+        else if (part < 1.5) c = vO.y > .06 || vO.z < -.05 ? 4. : vO.z > .05 && vO.y < -.045 ? 6. : vO.z > .0 ? 7. : 0.;
+        else if (part < 2.5) c = 7.;
+        else if (part < 3.5) c = 5.;
+        else if (part < 4.5) c = wart > .55 ? 2. : 0.;
+        else if (part < 5.5) c = 4.;
+        else c = vM.y > .3 ? 6. : 7.;`,
+  build(THREE, add, grp, scene) {
+    const root = grp(scene); root.scale.setScalar(1.12); root.rotation.order = 'YXZ'; const body = grp(root), torso = grp(body); torso.rotation.x = -Math.PI / 2;
+    add(torso, tube(THREE, 'z', [[-.08, .1, .09], [-.01, .125, .115, -.015], [.09, .12, .115, -.02], [.2, .14, .11, .012], [.28, .15, .105, .03], [.34, .09, .075, .03], [.41, .05, .05, .02]]), 0);
+    const head = grp(body); head.position.set(0, .45, .13); head.scale.setScalar(1.22);
+    add(head, tube(THREE, 'z', [[-.09, .04, .04], [-.06, .08, .084], [0, .09, .096, .006], [.05, .08, .078], [.085, .05, .05, -.01], [.1, .015, .02, -.01]]), 1);
+    const nose = grp(head); nose.position.set(0, .004, .07); nose.rotation.x = .55; add(nose, tube(THREE, 'z', [[-.02, .02, .02], [.05, .024, .026], [.12, .034, .034], [.15, .02, .02], [.156, .004, .004]]), 2);
+    for (const s of [1, -1]) { const e = grp(head); e.scale.x = s; e.rotation.set(0, .5, .75); add(e, tube(THREE, 'x', [[.06, .014, .036], [.11, .012, .034], [.165, .003, .006]]), 2); }
+    for (let i = 0; i < 5; i++) { const g = grp(head); g.position.set((i - 2) * .034, .06, -.05); g.rotation.x = Math.PI - .7 + i % 2 * .25; add(g, cone(THREE, .16, .026), 5); }
+    const jaw = grp(head); jaw.position.set(0, -.05, .01); add(jaw, tube(THREE, 'z', [[-.02, .058, .026], [.05, .056, .028], [.085, .03, .018], [.095, .008, .008]]), 6);
+    for (const s of [1, -1]) { const t = grp(jaw); t.position.set(s * .034, .015, .065); t.rotation.x = -Math.PI / 2; add(t, cone(THREE, .055, .011), 3); }
+    const arms = arms2(THREE, add, grp, body, [.155, .27, .03], [[-.05, .03, .03], [-.03, .056, .056], [.04, .06, .06], [.14, .042, .042], [.25, .034, .034]], [[-.02, .036, .036], [.08, .048, .048], [.2, .034, .034], [.24, .05, .036], [.29, .044, .03], [.3, .015, .015]], 4, 4, lo => claws(THREE, add, grp, lo, .28, .09, .013, 3));
+    return { root, body, torso, head, jaw, arms, legs: feet(THREE, add, grp, root, .09, .06, [.21, .22], 4) };
+  } });
+// レイス: 宙に漂う死霊。頭巾の奥は暗く、目だけが光る。裂けた裾と、骨の長い指
+const ragged = (THREE, add, grp, g, n, r, y, len, part) => Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI * 2, t = grp(g); t.rotation.order = 'YXZ'; t.position.set(Math.sin(a) * r, y, Math.cos(a) * r * .85); t.rotation.set(Math.PI / 2 - .1, a, 0); add(t, tube(THREE, 'z', [[-.03, .06, .018], [len * .4, .05, .015], [len, .004, .004]]), part); return t; });
+KINDS.W = () => walker({
+  rest: { bh: .5, fl: .16, ln: .08, ar: 1.05, al: .75, ae: .5, sp: .42, tr: .1, ah: 0, hy: 0, roll: 0, shut: 0 }, side: .32, beat: [2, .38, .7, 1.6], vmax: 2.4, sit: 0, hip: 0, knee: 1,
+  run: { ln: .38, tr: .8, ar: .5, al: .5 }, wind: { fl: .26, ln: -.15, ar: 2.4, al: 2.4, ae: .6, sp: .7 }, strike: { ln: .5, ar: 1.5, al: 1.5, ae: .05, sp: -.05, tr: .5 }, hit: { ln: -.35, ar: 1.8, al: 2, sp: .9, tr: -.4, hy: .5, roll: .2 },
+  fall: [{ fl: .25, ln: -.3, ar: 2.6, al: 2.6, tr: .4 }, { fl: -.42, ln: 0, ar: 2.9, al: 2.9, tr: 1.3, sp: .3 }], sleep: { fl: .02, ln: .25, ar: .45, al: .45, ae: 1.2, sp: .25, ah: -.35, tr: .05, shut: 1 },
+  upper({ body, head, arms, hem }, k) { const w = k.run * Math.sin(k.ph); body.position.set(0, k.fl + .02 * w, 0); body.rotation.set(k.ln, 0, .04 * w); head.rotation.set(-k.ah - k.ln * .8, k.hy, 0); setArms(arms, k, 0, k.ln); hem.forEach((t, i) => { t.rotation.x = Math.PI / 2 - .1 + k.tr * (Math.cos(t.rotation.y) > 0 ? .5 : -.9) * .8 + .1 * Math.sin(i * 2 + k.hy * 3 + k.ph); }); },
+  cast(G, p) { p(G.body, 0, .17); p(G.head, 0, .11); for (const a of G.arms) p(a.lo, .15, .04); },
+  ch: 'W', scale: 1.04, hand: 2.4, stride: .6, leg: [.1, .1], eye: [.036, .0, .078, .095],
+  col: [[184, 52, 74], [232, 96, 104], [104, 26, 50], [18, 6, 12], [255, 214, 186], [150, 40, 66], [255, 140, 128], [130, 34, 58]],   // 衣・衣のふち・ひだの影・頭巾の奥・骨・裾・頭巾のふち・袖の中
+  paint: `void main(){ if (h(vO + part) < cut) discard; float c = 0.; float f = sin(atan(vO.y, vO.x) * 6. + vO.z * 5.);
+        if (part < .5) c = f > .6 ? 1. : f < -.55 ? 2. : 0.;
+        else if (part < 1.5) c = vO.z > .066 ? 3. : vO.z > .035 ? 6. : f < -.7 ? 2. : 0.;
+        else if (part < 2.5) c = 4.;
+        else if (part < 3.5) c = vO.z > .1 ? 1. : 0.;
+        else if (part < 4.5) c = vO.z > .1 ? 6. : 5.;
+        else c = 3.;`,
+  build(THREE, add, grp, scene) {
+    const root = grp(scene); root.scale.setScalar(1.04); root.rotation.order = 'YXZ'; const body = grp(root), torso = grp(body); torso.rotation.x = -Math.PI / 2;
+    add(torso, tube(THREE, 'z', [[.12, .2, .17], [.25, .15, .13], [.4, .12, .1], [.52, .145, .09], [.6, .12, .075], [.66, .05, .05]]), 0);
+    const hem = [...ragged(THREE, add, grp, body, 10, .175, .16, .24, 4), ...ragged(THREE, add, grp, body, 6, .1, .16, .32, 4)];
+    const head = grp(body); head.position.set(0, .73, .03);
+    add(head, tube(THREE, 'z', [[-.17, .01, .02, .05], [-.1, .07, .08, .025], [-.02, .112, .125, .006], [.05, .108, .125], [.085, .084, .1, -.004], [.086, .07, .086, -.004], [.05, .01, .01]]), 1);
+    const arms = arms2(THREE, add, grp, body, [.125, .57, 0], [[-.04, .03, .03], [.02, .046, .046], [.15, .058, .064]], [[-.02, .05, .056], [.08, .07, .09, -.015], [.13, .078, .105, -.03]], 3, 3, lo => { const h = grp(lo); add(h, tube(THREE, 'z', [[.05, .02, .02], [.15, .018, .018], [.18, .036, .016], [.2, .03, .014]]), 2); claws(THREE, add, grp, lo, .19, .12, .01, 2, .024); });
+    return { root, body, torso, head, arms, hem, legs: [] };
+  } });
+// ファントム: 布をかぶった丸い幽霊。大きな口をあけ、裾をなびかせて漂う
+KINDS.P = () => walker({
+  rest: { bh: .5, fl: .1, ln: .06, ar: 1.3, al: 1.3, ae: .1, sp: .75, tr: .1, mo: .5, sq: 0, ah: 0, hy: 0, roll: 0, shut: 0 }, side: .22, beat: [2, .4, .75, 1.6], vmax: 2, sit: 0, hip: 0, knee: 1,
+  run: { ln: .35, tr: .9, ar: .7, al: .7 }, wind: { fl: .22, ln: -.2, ar: 2.6, al: 2.6, mo: 1, sq: .18 }, strike: { ln: .5, ar: 1.7, al: 1.7, sp: .3, mo: 1.3, sq: -.1 }, hit: { ln: -.35, ar: 2.2, al: 1.8, mo: .8, tr: -.4, sq: -.2, hy: .5, roll: .25 },
+  fall: [{ fl: .3, sq: .25, ar: 2.5, al: 2.5, mo: 1.2 }, { fl: -.05, sq: -.8, tr: 1.2, mo: .3, ar: .8, al: .8 }], sleep: { fl: .0, sq: -.12, ar: .5, al: .5, sp: .5, mo: .06, ln: .12, shut: 1 },
+  upper({ body, torso, head, mouth, arms, hem }, k) { const w = k.run * Math.sin(k.ph); body.position.set(0, k.fl + .025 * w, 0); body.rotation.set(k.ln, 0, .04 * w); body.scale.set(1 - k.sq * .5, 1 + k.sq, 1 - k.sq * .5); head.rotation.y = k.hy * .8; mouth.scale.set(.8 + .3 * k.mo, Math.max(.08, k.mo), 1); setArms(arms, k, 0, k.ln); hem.forEach((t, i) => { t.rotation.x = Math.PI / 2 - .1 + k.tr * (Math.cos(t.rotation.y) > 0 ? .4 : -.7) + .1 * Math.sin(i * 2 + k.hy * 3 + k.ph); }); },
+  cast(G, p) { p(G.body, 0, .2); p(G.head, 0, .15); },
+  ch: 'P', scale: 1.06, hand: 2.5, stride: .6, leg: [.1, .1], thin: [0, 1, 2, 5], eye: [.07, .055, .15, .1],
+  col: [[255, 128, 112], [255, 206, 190], [214, 72, 74], [40, 8, 16], [255, 168, 150], [236, 100, 92], [255, 236, 224], [170, 50, 60]],   // 布・布の明るい所・ひだの影・口の奥・腕・裾・裾の先・裾の影
+  paint: `void main(){ if (h(vO + part) < cut) discard; float c = 0.; float f = sin(atan(vO.y, vO.x) * 6. + vO.z * 4.);
+        if (part < .5) c = vO.z > .42 ? (vM.z > .5 ? 1. : 0.) : f > .5 ? 1. : f < -.6 ? 2. : 0.;
+        else if (part < 1.5) c = 3.;
+        else if (part < 2.5) c = vO.z > .13 ? 1. : 4.;
+        else c = vO.z > .12 ? 6. : f > 0. ? 5. : 7.;`,
+  build(THREE, add, grp, scene) {
+    const root = grp(scene); root.scale.setScalar(1.06); root.rotation.order = 'YXZ'; const body = grp(root), torso = grp(body); torso.rotation.x = -Math.PI / 2;
+    add(torso, tube(THREE, 'z', [[.1, .24, .2], [.22, .2, .17], [.36, .175, .15], [.5, .185, .16], [.62, .18, .16], [.71, .135, .12], [.76, .07, .06], [.775, .01, .01]]), 0);
+    const hem = ragged(THREE, add, grp, body, 11, .205, .13, .2, 3), head = grp(body); head.position.set(0, .58, 0);
+    const mouth = grp(head); mouth.position.set(0, -.05, .148); add(mouth, tube(THREE, 'z', [[-.01, .05, .062], [.012, .044, .056], [.014, .004, .004]]), 1);
+    const arms = arms2(THREE, add, grp, body, [.15, .46, .03], [[-.03, .03, .03], [.02, .06, .055], [.12, .052, .046]], [[-.02, .052, .046], [.06, .05, .042], [.12, .03, .026], [.14, .006, .006]], 2, 2);
+    return { root, body, torso, head, mouth, arms, hem, legs: [] };
+  } });
+// ゼロック: 宝箱に化けた怪物。ふたが上あご、箱が下あご。歯を並べ、舌を伸ばし、跳ねて近づく
+KINDS.X = () => walker({
+  rest: { bh: .5, op: .55, tg: .35, hop: 0, sq: 0, ln: 0, ah: 0, hy: 0, roll: 0, shut: 0 }, side: .42, beat: [1, .32, .5, 1.5], vmax: 2.6, sit: 0, hip: 0, knee: 1,
+  run: { hop: 1, op: .4 }, wind: { op: 1.35, sq: -.14, tg: .8, ln: -.15 }, strike: { op: .1, tg: .1, ln: .35, sq: .08 }, hit: { op: .95, sq: -.2, tg: .7, ln: -.3, hy: .3, roll: .12 },
+  fall: [{ op: 1.2, sq: -.2, ln: -.2 }, { op: 1.9, tg: 1.1, sq: -.25, ln: 0 }], sleep: { op: .03, tg: 0, sq: -.05, shut: 1 },
+  upper({ body, lid, tongue }, k) { body.position.set(0, .2 * k.hop * k.run * Math.abs(Math.sin(k.ph)), 0); body.rotation.set(k.ln, k.hy * .35, 0); body.scale.set(1 - k.sq * .4, 1 + k.sq, 1 - k.sq * .4); lid.rotation.x = -k.op; tongue.forEach((t, i) => { t.rotation.x = i ? k.tg * .75 : -.1 - k.tg * .3; t.scale.z = Math.max(.02, i ? 1 : k.tg + .1); }); },
+  cast(G, p) { p(G.body, -.1, .2); p(G.body, .1, .2); p(G.lid, .15, .18); },
+  ch: 'X', scale: 1.06, hand: 2.6, stride: .55, leg: [.1, .1], eye: [.14, .14, .33, .11],
+  col: [[206, 66, 48], [142, 36, 36], [255, 204, 92], [255, 242, 218], [84, 14, 28], [255, 92, 104], [240, 102, 70], [180, 124, 50]],   // 板・板の継ぎ目・金具・歯・口の中・舌・板の明るい所・金具の影
+  paint: `void main(){ if (h(vO + part) < cut) discard; float c = 0.;
+        if (part < 1.5) { float ins = part < .5 ? vM.y : -vM.y; bool m = abs(abs(vO.x) - .2) < .026 || abs(vO.x) > .272; c = ins > .9 ? 4. : m ? (vM.y < -.3 ? 7. : 2.) : abs(fract(vO.y * 11. + .25) - .5) > .4 ? 1. : sin(vO.x * 21. + vO.y * 90.) > .5 ? 6. : 0.; }
+        else if (part < 2.5) c = 3.;
+        else if (part < 3.5) c = 5.;
+        else if (part < 4.5) c = 2.;
+        else c = 4.;`,
+  build(THREE, add, grp, scene) {
+    const root = grp(scene); root.scale.setScalar(1.06); root.rotation.order = 'YXZ'; const body = grp(root), low = grp(body); low.position.y = .16; add(low, box(THREE, .6, .32, .4), 0);
+    const lid = grp(body); lid.position.set(0, .33, -.2); const top = grp(lid); top.position.set(0, .08, .2); add(top, box(THREE, .6, .16, .4), 1); const cap = grp(lid); cap.position.set(0, .16, .2); add(cap, tube(THREE, 'x', [[-.3, .16, .075], [-.299, .17, .08], [.299, .17, .08], [.3, .16, .075]]), 1);
+    for (let i = 0; i < 7; i++) { const x = (i - 3) * .083, u = grp(lid); u.position.set(x, .005, .385); u.rotation.x = Math.PI / 2; add(u, cone(THREE, .095, .026), 2); if (i < 6) { const d = grp(body); d.position.set(x + .041, .315, .185); d.rotation.x = -Math.PI / 2; add(d, cone(THREE, .085, .024), 2); } }
+    const lock = grp(body); lock.position.set(0, .2, .2); add(lock, box(THREE, .09, .11, .04), 4);
+    let q = grp(body); q.position.set(.03, .33, .05); const tongue = [0, 1, 2].map(i => { const n = grp(q); if (i) n.position.z = .17; const e = .075 - i * .012; add(n, tube(THREE, 'z', [[-.01, e, .02], [.09, e * 1.08, .022], [.17, e * .9, .018], [.19, e * .3, .006]]), 3); q = n; return n; });
+    return { root, body, lid, head: lid, tongue, legs: [] };
+  } });
+// ブラックユニコーン: クアッガの馬に、長い角と燃えるようなたてがみ。頭を下げ、角で突く
+KINDS.U = () => walker({ ...QUAGGA, ch: 'U', side: .8, beat: [2, .42, .8, 1.7],
+  rest: { ...QUAGGA.rest, np: 1.15, hp: -.55, ta: .25 }, wind: { pt: .5, re: .32, np: 1.5, hp: -.5, hy: 0 }, strike: { pt: -.12, np: .5, hp: -.95, bh: .46, hy: 0, ta: .7 },
+  col: [[172, 40, 48], [214, 68, 62], [104, 20, 34], [255, 122, 70], [255, 178, 96], [255, 226, 176], [60, 14, 24], [255, 246, 214]],   // 体・体の照り・影・たてがみの濃い所・たてがみ・ひづめ・鼻の穴・角
+  paint: `void main(){ if (h(vO + part) < cut) discard; float c = 0.;
+        if (part < .5) c = vM.y < -.5 ? 2. : vM.y > .55 || sin(vO.z * 19. + vO.y * 12.) > .8 ? 1. : 0.;
+        else if (part < 1.5) c = vM.y > .4 ? 1. : 0.;
+        else if (part < 2.5) c = vO.z > .175 && abs(abs(vO.x) - .022) < .012 && vO.y > -.012 ? 6. : vO.z > .14 || vO.y > .03 ? 1. : 0.;
+        else if (part < 3.5) c = 1.;
+        else if (part < 4.5) c = sin(vO.z * 60. + vO.y * 40.) > 0. ? 4. : 3.;
+        else if (part < 5.5) c = vO.z > .15 ? 2. : 0.;
+        else if (part < 6.5) c = vO.z > .15 ? 3. : 2.;
+        else if (part < 7.5) c = 5.;
+        else if (part < 8.5) c = sin(vO.z * 50.) > 0. ? 4. : 3.;
+        else c = sin(vO.z * 90. + atan(vO.y, vO.x)) > .55 ? 4. : 7.;`,
+  build(THREE, add, grp, scene) {
+    const G = QUAGGA.build(THREE, add, grp, scene), horn = grp(G.head); horn.position.set(0, .06, .03); horn.rotation.x = -.85; add(horn, tube(THREE, 'z', [[-.02, .026, .026], [.06, .023, .023], [.2, .013, .013], [.34, .003, .003]]), 9);
+    for (let i = 0; i < 5; i++) { const m = grp(G.neck); m.position.set(0, .1, .03 + i * .065); m.rotation.x = -(2.35 + i % 2 * .3); add(m, cone(THREE, .15, .026), 4); } return G; } });
+// メデューサ: 髪が生きた蛇の女。うろこの長い衣。にらむときは両腕を広げ、蛇が一斉に逆立つ
+// fr=蛇の逆立ち
+KINDS.M = () => walker({ ...NYMPH, ch: 'M', scale: 1.06, side: .25, beat: [2, .4, .75, 1.6], vmax: 2.2, hand: 2.6, eye: [.038, .008, .076, .09],
+  rest: { ...NYMPH.rest, ar: .75, al: .75, ae: 1.05, sp: .75, tl: 0, fr: -.35 }, run: { ln: .2, ar: .4, al: .4, fr: .1 }, wind: { ln: -.15, ar: 2, al: 2, ae: .9, sp: .9, fr: .9, ah: .1 }, strike: { ln: .4, ar: 1.4, al: 1.5, ae: .1, sp: .1, fr: -.35 }, spell: { ln: .22, ar: 1.3, al: 1.3, ae: .3, sp: 1.35, fr: 1.2, ah: .05 },
+  hit: { ...NYMPH.hit, fr: 1 }, sleep: { ...NYMPH.sleep, tl: .25, fr: -.6 },
+  upper(G, k, bh) { NYMPH.upper(G, k, bh); G.snakes.forEach(({ segs, a, up }, i) => { const v = .3 * Math.sin(i * 2.1 + k.hy * 5 + k.ph * 2) * (1 - k.shut); segs[0].rotation.set(-up - k.fr * .35, a, 0, 'YXZ'); segs[1].rotation.set(.55 - k.fr * .75 + v * .5, v, 0); segs[2].rotation.set(.5 - k.fr * .9, -v * 1.6, 0); }); },
+  col: [[196, 58, 52], [255, 176, 138], [122, 28, 42], [96, 196, 104], [255, 118, 88], [255, 214, 120], [48, 120, 70], [180, 240, 130]],   // 衣・肌・うろこの影・蛇・うろこの明るい所・帯とすそ・蛇の柄・蛇の頭
+  paint: `void main(){ if (h(vO + part) < cut) discard; float c = 0.;
+        if (part < .5) { float a = atan(vO.y, vO.x), q = sin(a * 14. + step(0., sin(vO.z * 80.)) * 3.14) ; c = vO.z < .03 ? 5. : q > .45 ? 4. : q < -.5 ? 2. : 0.; }
+        else if (part < 1.5) c = vO.z < .03 ? 5. : vO.z > .235 ? 1. : abs(vO.x) > .075 ? 2. : 0.;
+        else if (part < 2.5) c = vO.z < .0 || vO.y > .06 ? 6. : vO.z > .06 && vO.y < -.035 && vO.y > -.05 && abs(vO.x) < .03 ? 2. : 1.;
+        else if (part < 3.5) c = sin(vO.z * 90.) > .35 ? 6. : 3.;
+        else if (part < 4.5) c = vO.z > .1 ? 5. : 0.;
+        else if (part < 5.5) c = 1.;
+        else c = 7.;`,
+  build(THREE, add, grp, scene) {
+    const G = NYMPH.build(THREE, add, grp, scene); G.hair[0].visible = false; G.hair = null; G.root.scale.setScalar(1.06);
+    G.snakes = [[-1.5, .15], [1.5, .15], [-1.0, .75], [1.0, .75], [-.5, 1.15], [.5, 1.15], [0, 1.35], [-2.3, .5], [2.3, .5], [Math.PI, .9]].map(([a, up]) => { const o = grp(G.head); o.position.set(Math.sin(a) * .06, .03 + .045 * up, Math.cos(a) * .045 - .01); let q = o; const segs = [0, 1, 2].map(i => { const n = grp(q); if (i) n.position.z = .1; const e = .031 - i * .003; add(n, tube(THREE, 'z', [[-.01, e, e], [.05, e, e], [.105, e * .85, e * .85]]), 3); q = n; return n; });
+      const h = grp(q); h.position.z = .1; add(h, tube(THREE, 'z', [[-.01, .018, .016], [.02, .036, .024], [.05, .03, .02], [.075, .006, .006]]), 6); return { segs, a, up }; });
+    return G; } });
+// ヴァンパイア: 青白い顔、立った襟、大きなマント。マントを広げて覆いかぶさり、噛みつく
+// cp=マントの開き
+KINDS.V = () => walker({
+  rest: { bh: .44, bp: .02, ar: .45, al: .45, ae: .5, sp: .45, cp: .55, ah: .02, hy: 0, roll: 0, shut: 0 }, side: .15, beat: [2, .44, .85, 1.7], vmax: 2.8, sit: .1, hip: .03, knee: 1,
+  run: { bp: .25, cp: .3, ar: .3, al: .3 }, wind: { bp: -.12, ar: 1.9, al: 1.9, ae: .3, sp: 1.15, cp: 1.5, ah: .15 }, strike: { bp: .55, ar: 1.5, al: 1.5, ae: .4, sp: .3, cp: .7, ah: .35 }, hit: { bp: -.3, ar: 1.5, al: 1.8, ae: 1, sp: .8, cp: .9, hy: .5, ah: .3, roll: .18 },
+  fall: [{ bh: .24, bp: .3, ar: .5, al: .5, cp: .9 }, { bh: .3, roll: 1.45, bp: .05, ar: 1.6, al: .6, cp: 1.2 }], sleep: { bh: .44, bp: 0, ar: 1.1, al: 1.1, ae: 1.9, sp: -.1, cp: .08, ah: -.28, shut: 1 },
+  upper({ body, head, arms, cape }, k, bh) { const w = k.run * Math.sin(k.ph); body.position.set(0, bh, 0); body.rotation.set(k.bp, .14 * w, .04 * w); head.rotation.set(-k.ah - k.bp, k.hy, 0); setArms(arms, k, w, k.bp); cape.forEach((c, i) => { c.rotation.set(0, (i ? 1 : -1) * (1.25 - k.cp * .8), 0); c.scale.set(.75 + .45 * k.cp, 1, 1); }); },
+  cast(G, p) { p(G.torso, .05, .14); p(G.torso, .25, .16); p(G.head, 0, .09); for (const l of G.legs) p(l.lo, .1, .08); },
+  ch: 'V', scale: 1.1, hand: 2.6, stride: .56, leg: [.2, .21], thin: [5], eye: [.036, .012, .072, .08],
+  col: [[138, 40, 58], [255, 224, 204], [232, 48, 52], [92, 26, 44], [255, 246, 236], [214, 40, 46], [96, 34, 46], [255, 190, 96]],   // 服・肌・胸飾り・マントの外・牙とシャツ・マントの裏・髪・留め金
+  paint: `void main(){ if (h(vO + part) < cut) discard; float c = 0.;
+        if (part < .5) c = vO.y < -.02 && abs(vO.x) < .1 * (vO.z + .02) / .28 ? (vO.z > .22 && abs(vO.x) < .02 ? 2. : 4.) : abs(vO.z - .01) < .018 ? 7. : 0.;
+        else if (part < 1.5) { float peak = .052 - max(0., .03 - abs(vO.x)) * 1.1; c = vO.y > peak || vO.z < -.01 ? 6. : vO.z > .055 && abs(vO.y + .045) < .012 && abs(vO.x) < .035 ? (abs(abs(vO.x) - .017) < .008 ? 4. : 2.) : 1.; }
+        else if (part < 2.5) c = 1.;
+        else if (part < 3.5) c = sin(vO.x * 44.) > .55 ? 2. : 5.;
+        else if (part < 4.5) c = 0.;
+        else if (part < 5.5) c = vO.z > .13 ? 1. : 0.;
+        else c = 3.;`,
+  build(THREE, add, grp, scene) {
+    const root = grp(scene); root.scale.setScalar(1.1); root.rotation.order = 'YXZ'; const body = grp(root), torso = grp(body); torso.rotation.x = -Math.PI / 2;
+    add(torso, tube(THREE, 'z', [[-.08, .09, .075], [0, .088, .072], [.12, .11, .08], [.22, .135, .08], [.27, .1, .06], [.3, .04, .038], [.36, .036, .034]]), 0);
+    const head = grp(body); head.position.set(0, .415, .015); head.scale.setScalar(1.1);
+    add(head, tube(THREE, 'z', [[-.085, .03, .03], [-.06, .07, .08], [0, .08, .095], [.045, .066, .082, -.006], [.072, .04, .056, -.016], [.084, .01, .016, -.02]]), 1);
+    for (const s of [1, -1]) { const e = grp(head); e.scale.x = s; e.rotation.set(0, .5, .6); add(e, tube(THREE, 'x', [[.06, .01, .024], [.1, .008, .02], [.135, .002, .003]]), 2); }
+    const cape = [1, -1].map(s => { const c = grp(body); c.position.set(s * .06, 0, -.06);   // 襟から床まで。裾は波打つ
+      const X = v => s * v, g = grp(c); g.rotation.x = Math.PI / 2; add(g, sail(THREE, [[X(0), .29], [X(.12), .3], [X(.36), .1], [X(.42), -.2], [X(.36), -.37], [X(.27), -.32], [X(.2), -.41], [X(.1), -.35], [X(0), -.41]].map(([x, y]) => [x, -y])), 3); return c; });
+    for (const s of [1, -1]) { const c = grp(body); c.position.set(s * .05, .27, -.04); c.rotation.set(Math.PI / 2 - .25, 0, 0); c.rotation.y = 0; add(c, sail(THREE, [[0, 0], [s * .1, .02], [s * .16, -.2], [s * .05, -.1], [0, -.06]]), 3); }   // 立った襟
+    const arms = arms2(THREE, add, grp, body, [.13, .24, 0], [[-.035, .03, .03], [.0, .046, .046], [.15, .034, .034]], [[-.01, .034, .034], [.12, .038, .038], [.135, .024, .02], [.18, .03, .016], [.21, .01, .008]], 4, 5, lo => claws(THREE, add, grp, lo, .19, .06, .008, 2, .016));
+    return { root, body, torso, head, arms, cape, legs: feet(THREE, add, grp, root, .06, .046, [.2, .21], 6) };
+  } });
+// ---- 翼のある大きな獣（グリフィン・ジャバウォック・ドラゴン）の共通の動き
+// np・n2=首の根元と中ほどの上がり、hp=顔の上がり、jw=口、wr=翼の上がり、wf=翼の広がり、ta=尾の上がり
+const beastUpper = ({ body, neck, neck2, head, jaw, wings, tail, arms }, k, bh) => {
+  const w = k.run * Math.sin(k.ph), f = .25 * k.run * Math.cos(k.ph * 2); body.position.set(0, bh + .025 * k.run * Math.cos(k.ph * 2), 0); body.rotation.set(-k.pt, 0, .04 * w);
+  neck.rotation.set(-(k.np - k.pt), k.hy * .5, 0, 'YXZ'); neck2.rotation.set(-(k.n2 - k.np), k.hy * .25, 0, 'YXZ'); head.rotation.set(-(k.hp + k.ah - k.n2), k.hy * .25, 0, 'YXZ'); jaw.rotation.x = .6 * k.jw;
+  wings.forEach(({ side, a, b }, i) => { side.rotation.set(0, (i ? 1 : -1) * -.15, (i ? -1 : 1) * 0); a.rotation.set(-1.15, 0, k.wr + f, 'ZXY'); b.rotation.set(0, 0, 0); b.rotation.y = 1.5 * (1 - k.wf); });
+  tail.forEach((t, i) => { t.rotation.set(i ? k.ta * .45 : k.ta - .45, (i ? .35 : .2) * Math.sin(i + 1 + k.hy * 2) + .1 * w, 0); }); if (arms) setArms(arms, k, w, -k.pt); };
+const wingsOf = (THREE, add, grp, body, [x, y, z], S, bone, skin, feather) => [1, -1].map(s => { const side = grp(body); side.position.set(s * x, y, z); const flip = grp(side); flip.scale.x = s; const a = grp(flip); a.scale.setScalar(S);
+  add(a, tube(THREE, 'x', [[-.02, .03, .03], [.15, .024, .024], [.31, .022, .022]]), bone);
+  const b = grp(a); b.position.x = .3;
+  if (feather) {   // 羽根の翼: 風切り羽を並べる
+    add(a, sail(THREE, [[0, .02], [.3, .02], [.31, -.24], [.24, -.21], [.2, -.25], [.13, -.2], [.08, -.23], [0, -.15]]), skin);
+    add(b, sail(THREE, [[0, .02], [.16, .03], [.36, -.04], [.27, -.07], [.32, -.14], [.21, -.13], [.24, -.22], [.13, -.18], [.13, -.28], [.05, -.22], [.01, -.25]]), skin); add(b, tube(THREE, 'x', [[-.02, .024, .024], [.12, .02, .02], [.2, .004, .004]]), bone);
+  } else {
+    add(a, sail(THREE, [[0, 0], [.3, 0], [.3, -.36], [.21, -.29], [.13, -.34], [.06, -.24], [0, -.26]]), skin);
+    add(b, sail(THREE, [[0, 0], [.42, -.06], [.29, -.11], [.31, -.26], [.17, -.23], [.14, -.38], [.06, -.31], [0, -.36]]), skin);
+    for (const [ry, len] of [[.14, .42], [.7, .4], [1.22, .4]]) { const f = grp(b); f.rotation.y = ry; add(f, tube(THREE, 'x', [[-.01, .018, .018], [len * .5, .012, .012], [len, .003, .003]]), bone); }
+    const c = grp(b); c.rotation.set(-1.2, -Math.PI / 2 + Math.PI, 0); add(c, cone(THREE, .07, .012), bone);
+  } return { side, a, b }; });
+const tailOf = (THREE, add, grp, body, [y, z], w, len, part, n = 3) => { let q = grp(body); q.position.set(0, y, z); q.scale.z = -1; return Array.from({ length: n }, (_, i) => { const t = grp(q); if (i) t.position.z = len; const e = w * (1 - i / n), g = w * (1 - (i + 1) / n) + .008; add(t, tube(THREE, 'z', [[-.02, e, e], [len * .5, (e + g) / 2, (e + g) / 2], [len + .01, g, g]]), part); q = t; return t; }); };
+const beastCast = (G, p) => { p(G.body, -.22, .15); p(G.body, 0, .15); p(G.neck2, .1, .06); p(G.head, .05, .08); for (const w of G.wings) p(w.b, 0, .1); };
+// グリフィン: 鷲の頭と羽根の翼、獅子の胴と房のある尾
+KINDS.G = () => walker({
+  rest: { bh: .46, pt: .06, re: 0, np: .95, n2: .85, hp: -.12, jw: 0, wr: .75, wf: .8, ta: .5, ah: 0, hy: 0, roll: 0, shut: 0 }, side: .55, beat: [.8, .32, .5, 1.7], vmax: 3, sit: .12, hip: .04, knee: 1,
+  run: { np: .7, wr: .4, wf: .4, ta: .7 }, wind: { pt: .5, re: .3, np: 1.3, n2: 1.1, wr: 1.05, wf: 1, jw: .8, hy: 0 }, strike: { pt: -.08, re: .1, np: .45, n2: .1, hp: -.35, jw: 1, wr: .35, wf: 1, hy: 0 }, hit: { pt: .2, np: 1.4, n2: 1.3, hp: .3, jw: 1, wr: 1, wf: .6, hy: -.3, roll: .12 },
+  fall: [{ bh: .28, pt: -.2, np: .4, n2: .2, wr: .3 }, { bh: .32, roll: 1.4, pt: 0, np: .3, n2: .1, wr: .2, wf: .6, jw: .6 }], sleep: { bh: .19, pt: 0, np: .55, n2: 0, hp: -.6, wr: -.15, wf: .15, ta: .1, shut: 1 },
+  upper: beastUpper, cast: beastCast,
+  ch: 'G', scale: 1, hand: 2.6, stride: .66, leg: [.22, .22], thin: [3], eye: [.05, .024, .045, .08],
+  col: [[214, 84, 52], [255, 226, 192], [134, 40, 36], [255, 140, 88], [255, 200, 74], [184, 52, 44], [255, 176, 120], [96, 28, 34]],   // 獅子の体・頭の白い羽・影・翼・くちばしと爪・翼の骨・胸の羽・尾の房
+  paint: `void main(){ if (h(vO + part) < cut) discard; float c = 0.;
+        if (part < .5) c = vM.y < -.5 ? 2. : vO.z > .08 ? (sin(vO.z * 70.) * sin(vO.x * 60. + vO.y * 50.) > .1 ? 6. : 1.) : 0.;
+        else if (part < 1.5) c = sin(vO.z * 80.) * sin(atan(vO.y, vO.x) * 5.) > .45 ? 6. : 1.;
+        else if (part < 2.5) c = 4.;
+        else if (part < 3.5) { float f = sin((vO.x * .8 - vO.z * .35) * 80.); c = vO.z > -.07 ? 5. : f > .5 ? 1. : f < -.75 ? 2. : 3.; }
+        else if (part < 4.5) c = 5.;
+        else if (part < 5.5) c = 0.;
+        else if (part < 6.5) c = vO.z > .15 ? 4. : 0.;
+        else if (part < 7.5) c = 4.;
+        else if (part < 8.5) c = 0.;
+        else c = 7.;`,
+  build(THREE, add, grp, scene) {
+    const root = grp(scene); root.rotation.order = 'YXZ'; const body = grp(root);
+    add(body, tube(THREE, 'z', [[-.4, .04, .05, .02], [-.36, .11, .12, .005], [-.26, .13, .135], [-.1, .115, .12, -.004], [.04, .14, .145], [.14, .135, .15, .012], [.21, .09, .11, .03], [.24, .02, .03, .04]]), 0);
+    const neck = grp(body); neck.position.set(0, .06, .14); add(neck, tube(THREE, 'z', [[-.07, .1, .12], [.04, .095, .11], [.15, .076, .084]]), 1); const neck2 = grp(neck); neck2.position.z = .14; add(neck2, tube(THREE, 'z', [[-.02, .076, .084], [.08, .066, .072], [.13, .05, .05]]), 1);
+    const head = grp(neck2); head.position.set(0, .015, .12); head.scale.setScalar(1.18); add(head, tube(THREE, 'z', [[-.085, .03, .03], [-.05, .072, .074], [.01, .08, .08], [.06, .058, .06], [.085, .03, .036]]), 1);
+    add(head, tube(THREE, 'z', [[.05, .042, .036, .006], [.1, .034, .032, .002], [.145, .02, .026, -.012], [.165, .006, .018, -.034]]), 2); const jaw = grp(head); jaw.position.set(0, -.03, .045); add(jaw, tube(THREE, 'z', [[-.01, .03, .012], [.05, .024, .01], [.08, .006, .005]]), 2);
+    for (const s of [1, -1]) { const e = grp(head); e.position.set(s * .045, .06, -.02); e.rotation.x = -2.2; add(e, cone(THREE, .1, .02), 1); }
+    const tail = tailOf(THREE, add, grp, body, [.05, -.38], .03, .15, 8), tuft = grp(tail[2]); tuft.position.z = .13; add(tuft, tube(THREE, 'z', [[-.02, .01, .01], [.03, .045, .045], [.07, .036, .036], [.12, .003, .003]]), 9);
+    return { root, body, neck, neck2, head, jaw, tail, wings: wingsOf(THREE, add, grp, body, [.08, .11, .06], 1.02, 4, 3, true), legs: hooves(THREE, add, grp, root) };
+  } });
+// ジャバウォック: 二本脚で立つ、ひょろ長い首と触角、出っ歯の怪物。長い指の腕と、小ぶりの皮膜の翼
+KINDS.J = () => walker({
+  rest: { bh: .44, pt: .6, re: 0, np: 1.15, n2: .5, hp: -.3, jw: .25, wr: .85, wf: .9, ta: .1, ar: .9, al: .75, ae: .8, sp: .45, ah: 0, hy: 0, roll: 0, shut: 0 }, side: .5, beat: [.6, .24, .42, 1.8], vmax: 2.6, sit: .16, hip: .05, knee: 1,
+  run: { pt: .5, np: 1, n2: .4, wr: .3, ar: 1.2, al: 1.2 }, wind: { pt: .8, np: 1.45, n2: 1.0, hp: -.2, jw: 1, wr: 1, wf: 1, ar: 2.4, al: 2, sp: .8, hy: 0 }, strike: { pt: .4, np: .65, n2: -.05, hp: -.3, jw: 1.2, wr: .4, wf: 1, ar: 1.3, al: 1.1, ae: .2, sp: .05, hy: 0 }, hit: { pt: .8, np: 1.5, n2: 1.3, hp: .3, jw: 1, wr: 1, ar: 1.8, al: 1.8, sp: .9, hy: -.3, roll: .14 },
+  fall: [{ bh: .26, pt: .4, np: .6, n2: 0, jw: .6 }, { bh: .32, roll: 1.4, pt: .3, np: .5, n2: .1, wr: .2, wf: .5, jw: .6 }], sleep: { bh: .16, pt: .25, np: .7, n2: -.35, hp: -.7, jw: 0, wr: -.1, wf: .2, ar: .5, al: .5, shut: 1 },
+  upper: beastUpper, cast: beastCast,
+  ch: 'J', scale: .94, hand: 2.5, stride: .56, leg: [.2, .22], thin: [3], eye: [.052, .03, .052, .1],
+  col: [[206, 62, 66], [255, 170, 118], [122, 28, 46], [240, 112, 84], [255, 240, 208], [160, 44, 60], [66, 14, 28], [255, 206, 96]],   // 体・腹・影と斑・皮膜・歯と爪・翼の骨・口の中・触角の先と背びれ
+  paint: `void main(){ if (h(vO + part) < cut) discard; float c = 0.; float sp = sin(vO.x * 55. + vO.z * 12.) * sin(vO.z * 48. + vO.y * 40.);
+        if (part < .5) c = vM.y < -.35 ? (sin(vO.z * 80.) > .7 ? 0. : 1.) : sp > .5 ? 2. : 0.;
+        else if (part < 1.5) c = vM.y < -.4 ? 1. : sp > .5 ? 2. : 0.;
+        else if (part < 2.5) c = 4.;
+        else if (part < 3.5) c = sin(vO.x * 34. + vO.z * 20.) > .8 ? 2. : 3.;
+        else if (part < 4.5) c = 5.;
+        else if (part < 5.5) c = sp > .5 ? 2. : 0.;
+        else if (part < 6.5) c = vM.y > .3 ? 6. : 1.;
+        else c = 7.;`,
+  build(THREE, add, grp, scene) {
+    const root = grp(scene); root.scale.setScalar(.94); root.rotation.order = 'YXZ'; const body = grp(root);
+    add(body, tube(THREE, 'z', [[-.16, .05, .06], [-.1, .115, .12, -.005], [0, .135, .14, -.015], [.12, .115, .115, -.005], [.22, .09, .085], [.28, .05, .05]]), 0);
+    const neck = grp(body); neck.position.set(0, .01, .23); add(neck, tube(THREE, 'z', [[-.04, .075, .075], [.08, .054, .056], [.21, .044, .046]]), 1); const neck2 = grp(neck); neck2.position.z = .2; add(neck2, tube(THREE, 'z', [[-.02, .044, .046], [.1, .04, .042], [.19, .044, .044]]), 1);
+    const head = grp(neck2); head.position.set(0, .01, .18); head.scale.setScalar(1.35); add(head, tube(THREE, 'z', [[-.08, .03, .03], [-.045, .072, .07], [.02, .078, .07], [.09, .054, .044, -.004], [.14, .05, .036, -.008], [.165, .02, .014, -.01]]), 1);
+    const jaw = grp(head); jaw.position.set(0, -.04, .0); add(jaw, tube(THREE, 'z', [[-.02, .054, .022], [.07, .046, .02], [.13, .03, .014], [.145, .006, .006]]), 6);
+    for (const s of [1, -1]) { const t = grp(head); t.position.set(s * .015, -.03, .145); t.rotation.x = Math.PI / 2; add(t, tube(THREE, 'z', [[-.01, .015, .012], [.05, .016, .01], [.056, .012, .006]]), 2);   // 出っ歯
+      const a = grp(head); a.position.set(s * .03, .05, -.01); a.rotation.set(-1.1, s * .45, 0, 'YXZ'); add(a, tube(THREE, 'z', [[-.01, .01, .01], [.16, .007, .007], [.17, .02, .02], [.2, .02, .02], [.215, .003, .003]]), 7); }   // 触角
+    for (let i = 0; i < 4; i++) { const f = grp(neck); f.position.set(0, .05, .02 + i * .06); f.rotation.x = -2.1; add(f, cone(THREE, .07, .016), 7); }
+    const arms = arms2(THREE, add, grp, body, [.1, .0, .2], [[-.03, .02, .02], [0, .034, .034], [.17, .022, .022]], [[-.01, .024, .024], [.14, .02, .02], [.17, .03, .02], [.19, .014, .012]], 5, 5, lo => claws(THREE, add, grp, lo, .17, .12, .01, 2, .022));
+    return { root, body, neck, neck2, head, jaw, arms, tail: tailOf(THREE, add, grp, body, [-.01, -.13], .075, .2, 5), wings: wingsOf(THREE, add, grp, body, [.06, .1, .12], .95, 4, 3), legs: feet(THREE, add, grp, root, .095, .062, [.2, .22], 5, 5) };
+  } });
+// ドラゴン: 四つ足の巨体、角のある頭と長い首、大きな皮膜の翼。炎を吐くときは首を引いてから、口を開けて突き出す
+KINDS.D = () => walker({
+  rest: { bh: .46, pt: .1, re: 0, np: 1.25, n2: .8, hp: -.3, jw: .15, wr: .62, wf: .95, ta: .25, ah: 0, hy: 0, roll: 0, shut: 0 }, side: .4, beat: [.8, .3, .52, 1.8], vmax: 2.2, sit: .14, hip: .05, knee: 1,
+  run: { np: .9, n2: .4, wr: .35, wf: .7, ta: .5 }, wind: { pt: .3, re: .14, np: 1.75, n2: 1.35, hp: -.35, jw: .7, wr: .95, wf: 1, hy: 0 }, strike: { pt: -.05, np: .6, n2: -.05, hp: -.25, jw: 1.1, wr: .4, wf: 1, hy: 0 }, spell: { pt: .02, np: .95, n2: .25, hp: -.12, jw: 1.35, wr: .85, wf: 1, hy: 0 }, hit: { pt: .25, np: 1.6, n2: 1.4, hp: .3, jw: 1, wr: 1, hy: -.3, roll: .1 },
+  fall: [{ bh: .28, pt: -.15, np: .5, n2: 0, wr: .3, jw: .8 }, { bh: .32, roll: 1.3, pt: 0, np: .4, n2: .1, wr: .15, wf: .7, jw: .7 }], sleep: { bh: .19, pt: 0, np: .5, n2: -.3, hp: -.35, jw: 0, wr: -.05, wf: .15, ta: .1, shut: 1 },
+  upper: beastUpper, cast: beastCast,
+  ch: 'D', scale: 1.1, hand: 2.4, stride: .62, leg: [.22, .22], thin: [3], eye: [.058, .036, .048, .1],
+  col: [[226, 52, 44], [255, 190, 104], [130, 22, 34], [255, 104, 64], [255, 240, 206], [170, 34, 40], [255, 150, 40], [255, 214, 120]],   // うろこ・腹の板・うろこの影・皮膜・牙と爪・翼の骨・口の中の火・角と背びれ
+  paint: `void main(){ if (h(vO + part) < cut) discard; float c = 0.; float a = atan(vO.y, vO.x), sc = sin(a * 9. + step(0., sin(vO.z * 74.)) * 3.14);
+        if (part < .5) c = vM.y < -.4 ? (sin(vO.z * 62.) > .6 ? 0. : 1.) : sc > .72 ? 2. : 0.;
+        else if (part < 1.5) c = vM.y < -.35 ? (sin(vO.z * 70.) > .6 ? 0. : 1.) : sc > .72 ? 2. : 0.;
+        else if (part < 2.5) c = 4.;
+        else if (part < 3.5) c = sin(vO.x * 26. + vO.z * 14.) > .86 ? 5. : 3.;
+        else if (part < 4.5) c = 5.;
+        else if (part < 5.5) c = sc > .72 ? 2. : 0.;
+        else if (part < 6.5) c = vO.z > .15 && part > 6.2 ? 4. : vM.y > .3 ? 6. : 0.;
+        else if (part < 7.5) c = 4.;
+        else c = 7.;`,
+  build(THREE, add, grp, scene) {
+    const root = grp(scene); root.scale.setScalar(1.1); root.rotation.order = 'YXZ'; const body = grp(root);
+    add(body, tube(THREE, 'z', [[-.4, .05, .05, .01], [-.34, .115, .115], [-.22, .155, .155, -.008], [-.06, .165, .16, -.015], [.08, .155, .155, -.004], [.17, .12, .13, .012], [.22, .06, .07, .025]]), 0);
+    const neck = grp(body); neck.position.set(0, .06, .15); add(neck, tube(THREE, 'z', [[-.07, .1, .11], [.06, .074, .08], [.2, .058, .062]]), 1); const neck2 = grp(neck); neck2.position.z = .19; add(neck2, tube(THREE, 'z', [[-.02, .058, .062], [.1, .052, .056], [.18, .052, .054]]), 1);
+    const head = grp(neck2); head.position.set(0, .012, .17); head.scale.setScalar(1.25); add(head, tube(THREE, 'z', [[-.075, .035, .035], [-.04, .078, .07], [.02, .076, .066], [.08, .054, .042, -.004], [.15, .046, .034, -.008], [.185, .03, .024, -.008], [.195, .006, .006, -.01]]), 1);
+    const jaw = grp(head); jaw.position.set(0, -.038, .0); add(jaw, tube(THREE, 'z', [[-.03, .06, .024], [.07, .044, .02], [.15, .034, .016], [.175, .008, .006]]), 6);
+    for (const s of [1, -1]) { const h = grp(head); h.position.set(s * .04, .045, -.03); h.rotation.set(-2.55, s * -.3, 0, 'YXZ'); add(h, tube(THREE, 'z', [[-.01, .022, .022], [.09, .018, .018], [.2, .003, .003]]), 8); for (const z of [.09, .15]) { const t = grp(head); t.position.set(s * .034, -.02, z); t.rotation.x = Math.PI / 2; add(t, cone(THREE, .045, .009), 2); } }
+    for (const [g, n, z0, dz, y, l] of [[neck, 3, .02, .065, .06, .07], [neck2, 3, .02, .06, .045, .06], [body, 4, -.3, .1, .13, .085]]) for (let i = 0; i < n; i++) { const f = grp(g); f.position.set(0, y, z0 + i * dz); f.rotation.x = -2; add(f, cone(THREE, l, .02), 8); }   // 背びれ
+    return { root, body, neck, neck2, head, jaw, tail: tailOf(THREE, add, grp, body, [.01, -.36], .08, .2, 5), wings: wingsOf(THREE, add, grp, body, [.09, .12, .04], 1.12, 4, 3), legs: hooves(THREE, add, grp, root) };
   } });
 
 // ---------------------------------------------------------------------------
@@ -1061,6 +1407,7 @@ export function create(THREE) {
     // 当たり・攻撃・とどめ。どれも、その敵を立体で描いていれば true
     hit(y, x, at) { const m = cellAt(y, x); if (!m) return false; m.queue = m.queue.filter(q => q.name === 'bite'); m.queue.push({ at, t0: at - 120, name: 'hit' }); m.queue.sort((a, b) => a.at - b.at); return true; },
     attack(y, x, at) { const m = cellAt(y, x); if (!m) return false; m.queue.push({ at: at - 200, t0: at - m.leads * 1000, name: 'bite' }); m.queue.sort((a, b) => a.at - b.at); return true; },
+    spell(y, x, at) { const m = cellAt(y, x); if (!m || !m.spell) return false; m.queue.push({ at: at - 160, t0: at - 160, name: 'spell' }); m.queue.sort((a, b) => a.at - b.at); return true; },
     kill(y, x, at) { const m = cellAt(y, x); if (!m) return false; m.dying = now(); m.queue = [{ at, t0: at - 120, name: 'kill' }]; return true; },
     // 自分が武器を振る。立体の形がある武器なら true
     swing(w, hit, y, x, t0) { if (!ARMS[w] || !globalThis.__swing3d) return false;   // 切ってある: 今の振りのほうが分かりやすい（2026-12-28 ユーザー判断）。見本 mihon/swing.html だけが使う
