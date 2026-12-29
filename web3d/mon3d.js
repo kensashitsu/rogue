@@ -1359,7 +1359,7 @@ export function create(THREE) {
     for (const [c, o] of items) if (!seen.has(c)) idrop(c, o);
   }
   // 遠くの敵は、升目 1 つに体の何か所も入ってしまい形にならない（2026-12-29 ユーザー指摘）。体のまわりだけを 2〜3 倍細かく描き直し、そのぶん小さい字で打つ
-  const FINE_N = 3, FINE_H = 32; let fines = [], fcam = null; const crop = new THREE.Matrix4();
+  const FINE_N = 3, FINE_H = 38; let fines = [], fcam = null; const crop = new THREE.Matrix4();
   const pickFine = (cam, C, R, tch) => {
     const v = cam.matrixWorldInverse.elements, thv = Math.tan(cam.fov * Math.PI / 360), out = [];
     for (const m of live) {
@@ -1367,8 +1367,8 @@ export function create(THREE) {
       const [x, z] = m.pos(), y = .72, d = -(v[2] * x + v[6] * y + v[10] * z + v[14]); if (d < 1) continue;
       const u = R / (2 * d * thv); if (u >= 9) continue;   // 1 マスの高さが 9 行より大きければ、普通の升目で足りる
       const k = u < 5.5 && tch >= 13 ? 3 : 2, cx = ((v[0] * x + v[4] * y + v[8] * z + v[12]) / (d * thv * cam.aspect) + 1) / 2 * C, cy = (1 - (v[1] * x + v[5] * y + v[9] * z + v[13]) / (d * thv)) / 2 * R;
-      const hw = Math.min(u * 2.1, C / k / 2 - 1), hh = Math.min(u * .95, FINE_H / k / 2 - .5), x0 = Math.max(0, Math.floor(cx - hw)), y0 = Math.max(0, Math.floor(cy - hh)), w = Math.min(C, Math.ceil(cx + hw)) - x0, h = Math.min(R, Math.ceil(cy + hh)) - y0;
-      if (w > 0 && h > 0 && w * k <= C && h * k <= FINE_H) out.push({ m, k, x0, y0, w, h, d });
+      const hw = Math.min(u * 2.1, C / k / 2 - 1), hh = Math.min(u * .95, FINE_H / k / 2 - .5), x0 = Math.max(0, Math.floor(cx - hw)), y0 = Math.max(0, Math.floor(cy - hh)), w = Math.min(C, Math.ceil(cx + hw), x0 + Math.floor(C / k)) - x0, h = Math.min(R, Math.ceil(cy + hh), y0 + Math.floor(FINE_H / k)) - y0;   // 端数で入りきらない 1 行は切る（前は、そのときだけ粗い字に戻って一瞬ちらついた）
+      if (w > 0 && h > 0) out.push({ m, k, x0, y0, w, h, d });
     }
     return out.sort((a, b) => a.d - b.d).slice(0, FINE_N);
   };
